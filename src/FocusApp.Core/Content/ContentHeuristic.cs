@@ -56,8 +56,9 @@ public static class ContentHeuristic
             return false;
         }
 
-        // "sex" as its own domain label (sex.com) is enough. It is not enough inside Essex or a sentence.
-        if (hostLabels.Contains("sex") || hostLabels.Any(StrongTokens.Contains))
+        // A porn brand, or "porn" / "xxx" as its own label, is enough.
+        // "sex" alone is not: it shows up in school, health, and place names.
+        if (hostLabels.Any(StrongTokens.Contains))
         {
             return true;
         }

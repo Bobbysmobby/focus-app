@@ -2,7 +2,7 @@
 
 #define MyAppName "Focus"
 #ifndef MyAppVersion
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.5.1"
 #endif
 #define MyAppExeName "Focus.exe"
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using FocusApp.Core.Config;
@@ -344,6 +345,18 @@ internal sealed class SelfUpdate : IDisposable
         {
             AllowAutoRedirect = false,
             AutomaticDecompression = System.Net.DecompressionMethods.All,
+            ConnectCallback = async (context, token) =>
+            {
+                var ip = await DirectDns.Resolve(context.DnsEndPoint.Host, token);
+                if (ip is null)
+                {
+                    throw new HttpRequestException("Focus could not look up a host without the local DNS filter.");
+                }
+
+                var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(ip, context.DnsEndPoint.Port, token);
+                return new NetworkStream(socket, ownsSocket: true);
+            },
         };
         var client = new HttpClient(handler) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Focus");

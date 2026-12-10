@@ -97,6 +97,20 @@ public class UpdatePlanTests
         Assert.Null(UpdatePlan.ParseChecksum("zz  Focus-Setup.exe", "Focus-Setup.exe"));
     }
 
+    [Fact]
+    public void Doh_json_yields_the_first_ipv4_address()
+    {
+        const string json = """
+            {"Status":0,"Answer":[
+              {"name":"api.github.com","type":5,"TTL":60,"data":"github.com"},
+              {"name":"github.com","type":1,"TTL":60,"data":"140.82.112.5"}
+            ]}
+            """;
+
+        Assert.Equal(System.Net.IPAddress.Parse("140.82.112.5"), DohAnswer.FirstIPv4(json));
+        Assert.Null(DohAnswer.FirstIPv4("{\"Status\":0}"));
+    }
+
     private static string Release(string tag, string setup, string checksum) =>
         $$"""
         {"tag_name":"{{tag}}","assets":[
