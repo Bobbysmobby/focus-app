@@ -1,0 +1,32 @@
+Focus 0.1.0 — stage 1 colour test
+================================
+
+1. Unzip this folder somewhere you will keep it, for example Documents\Focus.
+   Do not run it from inside the zip.
+2. Open the Focus folder and double-click Focus.exe.
+3. If Windows says "Windows protected your PC":
+   click More info, then Run anyway.
+   That warning is normal. This test build is not signed by a company.
+4. A window opens, and a round icon appears by the clock.
+   Most of the screen should turn gray.
+5. Closing the window does not quit. Focus keeps running.
+   To stop it and put the colour back: right-click the tray icon,
+   then "Quit and restore colour".
+
+What to try
+-----------
+- Switch between apps. Gray should follow the app in front.
+- Click "Keep this app in colour", then switch to that app. It should be in colour.
+- In Chrome, open a site and click "Keep this site in colour".
+  Other sites, and any moment Focus cannot read the address bar, stay gray.
+- Press Right Ctrl and Right Shift together. Colour for 15 seconds.
+  Pressing them again during those 15 seconds does not add time.
+- Use "Compare speed" once. The screen will flicker. That times the two methods.
+  If Magnification looks wrong on an HDR screen, choose Color Filters in Method.
+
+Start with Windows is on by default, so Focus comes back after you sign in.
+Uncheck it if you only wanted a one-off test.
+
+Website addresses are not saved and are not written to the log.
+Your lists are in %AppData%\Focus\policy.json.
+The log is in %LocalAppData%\Focus\logs\agent.log.
