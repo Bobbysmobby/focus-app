@@ -1,7 +1,7 @@
 ; One Setup.exe. Files land in Program Files\Focus. Joel only double-clicks Setup.
 
 #define MyAppName "Focus"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.3.0"
 #define MyAppExeName "Focus.exe"
 
 [Setup]
@@ -20,6 +20,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\assets\focus.ico
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
@@ -43,8 +44,7 @@ Name: "{autodesktop}\Focus"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopic
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Focus"; ValueData: """{app}\{#MyAppExeName}"" --autostart"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-service"; StatusMsg: "Turning on app blocking..."; Flags: runhidden waituntilterminated
-Filename: "{app}\{#MyAppExeName}"; Description: "Start Focus"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-service"; StatusMsg: "Starting Focus..."; Flags: runhidden waituntilterminated
 
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-service"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFocusService"

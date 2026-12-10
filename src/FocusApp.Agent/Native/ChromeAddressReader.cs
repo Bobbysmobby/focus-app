@@ -42,6 +42,31 @@ internal sealed class ChromeAddressReader : IDisposable
         _ = ready.Wait(TimeSpan.FromSeconds(3));
     }
 
+    public void GoBlank()
+    {
+        var hwnd = _hwnd;
+        _sta?.BeginInvoke(() =>
+        {
+            try
+            {
+                if (_omnibox is not null && _omnibox.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern))
+                {
+                    ((ValuePattern)pattern).SetValue("about:blank");
+                }
+            }
+            catch
+            {
+                // The address bar may already have gone away.
+            }
+
+            if (hwnd != IntPtr.Zero)
+            {
+                NativeMethods.PostMessage(hwnd, NativeMethods.WmKeyDown, (IntPtr)0x0D, IntPtr.Zero);
+                NativeMethods.PostMessage(hwnd, NativeMethods.WmKeyUp, (IntPtr)0x0D, IntPtr.Zero);
+            }
+        });
+    }
+
     public void RequestRead(IntPtr hwnd, TimeSpan delay)
     {
         var generation = Interlocked.Increment(ref _generation);

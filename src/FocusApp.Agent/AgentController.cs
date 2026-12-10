@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using FocusApp.Core.Config;
+using FocusApp.Core.Content;
 using FocusApp.Core.Grayscale;
 using FocusApp.Core.Logging;
 using FocusApp.Core.Policy;
@@ -100,6 +101,7 @@ internal sealed class AgentController : IDisposable
         {
             FileLog.Write("Could not watch sign-in and sleep: " + LogScrubber.Scrub(ex.Message));
         }
+        _colorFilters.LockHotkey();
         _colorFilters.Watch(OnColorFilterRegistryChanged);
         HandleForeground(ForegroundProbe.Capture(), initial: true);
         _safety.Start();
@@ -266,16 +268,64 @@ internal sealed class AgentController : IDisposable
         _colorFilters.Dispose();
         try
         {
-            _magnification.Apply(false);
-            _colorFilters.RestoreOriginal();
             _magnification.Release();
         }
         catch (Exception ex)
         {
-            FileLog.Write("Restore failed: " + LogScrubber.Scrub(ex.Message));
+            FileLog.Write("Release failed: " + LogScrubber.Scrub(ex.Message));
         }
 
-        FileLog.Write("Focus stopped and colour was restored.");
+        FileLog.Write("Focus stopped.");
+    }
+
+    public void SetFamilyDns(bool enabled)
+    {
+        _policy.UseFamilyDns = enabled;
+        _store.Save(_policy);
+        PublishPolicy();
+        Changed?.Invoke();
+    }
+
+    private void ConsiderSite(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return;
+        }
+
+        string? title = null;
+        try
+        {
+            if (_current is not null)
+            {
+                title = WindowTitle.Read(_current.Hwnd);
+            }
+        }
+        catch
+        {
+            title = null;
+        }
+
+        var decision = ContentFilter.Decide(host, title, new FilterSnapshot
+        {
+            UserBlocks = new DomainBlocklist(
+                _policy.Sites.Where(site => site.Category == AppCategory.Blocked).Select(site => site.Domain)),
+        });
+        title = null;
+        if (decision.Action != ContentAction.Block)
+        {
+            return;
+        }
+
+        _chrome.GoBlank();
+        if (_blocking.IsConnected)
+        {
+            _blocking.ReportSite(host);
+            return;
+        }
+
+        LastBlocked = "An inappropriate site";
+        Changed?.Invoke();
     }
 
     public void Dispose() => Shutdown();
@@ -402,6 +452,11 @@ internal sealed class AgentController : IDisposable
         if (_disposed)
         {
             return;
+        }
+
+        if (location.Kind == ChromeLocationKind.KnownHost)
+        {
+            ConsiderSite(location.Host);
         }
 
         var step = _machine.OnChromeLocation(location, _policy, _clock.UtcNow);
@@ -615,6 +670,7 @@ internal sealed class AgentController : IDisposable
                 return;
             }
 
+            _colorFilters.LockHotkey();
             var wantGray = _machine.State.Color == DesiredColor.Grayscale;
             if (_coordinator.ActiveKind != GrayscaleBackendKind.ColorFilters)
             {

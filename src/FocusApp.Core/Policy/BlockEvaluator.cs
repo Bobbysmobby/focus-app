@@ -5,6 +5,7 @@ public enum BlockReason
     None,
     BuiltInBrowser,
     UserRule,
+    Vpn,
 }
 
 public readonly record struct BlockDecision(bool Block, BlockReason Reason, string DisplayName, string NotifyKey)
@@ -26,6 +27,11 @@ public static class BlockEvaluator
         if (BrowserGuard.IsNonChromeBrowser(app))
         {
             return new BlockDecision(true, BlockReason.BuiltInBrowser, BrowserGuard.FriendlyName(app), BrowserGuard.NotifyKey(app));
+        }
+
+        if (VpnGuard.IsKnownClient(app))
+        {
+            return new BlockDecision(true, BlockReason.Vpn, BrowserGuard.FriendlyName(app), "vpn:" + BrowserGuard.NotifyKey(app));
         }
 
         var rule = AppMatcher.Match(policy.Apps, app);

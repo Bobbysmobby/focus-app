@@ -35,6 +35,17 @@ internal sealed class BlockingClient : IDisposable
         _ = Task.Run(() => Loop(_cancel.Token));
     }
 
+    public void ReportSite(string host)
+    {
+        var name = UrlPrivacy.TryGetHost(host);
+        if (name is null)
+        {
+            return;
+        }
+
+        Send(new FocusMessage { Type = "blockDomain", Domain = name });
+    }
+
     public void SendPolicy(PolicyDocument policy)
     {
         Send(new FocusMessage { Type = "setPolicy", Policy = policy });

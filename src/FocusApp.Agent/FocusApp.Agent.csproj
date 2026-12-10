@@ -8,6 +8,7 @@
     <AssemblyName>Focus</AssemblyName>
     <StartupObject>FocusApp.Agent.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\focus.ico</ApplicationIcon>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <PlatformTarget>x64</PlatformTarget>
     <!-- WinForms and WPF both add implicit usings. Keeping them off avoids Color, ListBox, and Point clashes. -->

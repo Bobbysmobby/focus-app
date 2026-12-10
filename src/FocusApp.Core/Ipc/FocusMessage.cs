@@ -17,6 +17,9 @@ public sealed class FocusMessage
 
     public string? Reason { get; set; }
 
+    /// <summary>A site the window asked the filter to block. It is not written to the log.</summary>
+    public string? Domain { get; set; }
+
     public List<RunningAppInfo>? Running { get; set; }
 }
 

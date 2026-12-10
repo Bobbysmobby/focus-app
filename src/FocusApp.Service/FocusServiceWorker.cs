@@ -3,8 +3,10 @@ using FocusApp.Core.Config;
 using FocusApp.Core.Ipc;
 using FocusApp.Core.Policy;
 using FocusApp.Service.Blocking;
+using FocusApp.Service.Content;
 using FocusApp.Service.Ipc;
 using FocusApp.Service.Native;
+using FocusApp.Service.Session;
 using Microsoft.Extensions.Hosting;
 
 namespace FocusApp.Service;
@@ -14,6 +16,8 @@ public sealed class FocusServiceWorker : BackgroundService
     private readonly BlockEnforcer _enforcer = new();
     private ProcessStartWatcher? _watcher;
     private ControlPipe? _pipe;
+    private FilterHost? _filter;
+    private AgentSupervisor? _agents;
     private readonly PolicyStore _store = new(FocusPaths.ServicePolicyFile);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,12 +25,16 @@ public sealed class FocusServiceWorker : BackgroundService
         var policy = _store.Load();
         _enforcer.ReplacePolicy(policy);
         _enforcer.Blocked += OnBlocked;
-        _pipe = new ControlPipe(GetPolicy, SetPolicy, ListProcesses);
+        _pipe = new ControlPipe(GetPolicy, SetPolicy, ListProcesses, BlockHost);
         _pipe.Start();
         _watcher = new ProcessStartWatcher((pid, path) => _enforcer.InspectAndClose(pid, path));
         _watcher.Start();
         ServiceLog.Write("Focus service is watching for blocked apps.");
         ScanRunning();
+        _filter = new FilterHost(_pipe);
+        _filter.Start(policy);
+        _agents = new AgentSupervisor();
+        _agents.Start();
 
         try
         {
@@ -37,6 +45,8 @@ public sealed class FocusServiceWorker : BackgroundService
         }
         finally
         {
+            _agents?.Dispose();
+            _filter?.Dispose();
             _watcher.Dispose();
             _pipe.Dispose();
             ServiceLog.Write("Focus service stopped.");
@@ -48,9 +58,13 @@ public sealed class FocusServiceWorker : BackgroundService
     private void SetPolicy(PolicyDocument policy)
     {
         _store.Save(policy);
-        _enforcer.ReplacePolicy(_store.Load());
+        var saved = _store.Load();
+        _enforcer.ReplacePolicy(saved);
+        _filter?.ApplyPolicy(saved);
         ServiceLog.Write("Block list updated.");
     }
+
+    private void BlockHost(string host) => _filter?.BlockHost(host);
 
     private void OnBlocked(BlockDecision decision) =>
         _pipe?.PublishBlocked(decision.DisplayName, decision.Reason.ToString());

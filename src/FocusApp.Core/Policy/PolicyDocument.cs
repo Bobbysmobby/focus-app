@@ -21,6 +21,12 @@ public sealed class PolicyDocument
     public bool StartWithWindows { get; set; } = true;
 
     /// <summary>
+    /// When this is on, domain lookups that Focus allows are sent to Cloudflare for Families.
+    /// The lists on this PC still apply either way. Turning it off is not behind the 24-hour wait.
+    /// </summary>
+    public bool UseFamilyDns { get; set; } = true;
+
+    /// <summary>
     /// Set once the service has accepted the agent's lists, so an empty block list
     /// is not filled again from an old copy. Later stages can ignore a tampered file.
     /// </summary>
@@ -41,6 +47,7 @@ public sealed class PolicyDocument
             RevealDurationSeconds = StageOneRevealSeconds,
             Chord = source.Chord is { IsValid: true } chord ? chord : new ChordKeys(),
             StartWithWindows = source.StartWithWindows,
+            UseFamilyDns = source.UseFamilyDns,
             ImportedFromAgent = source.ImportedFromAgent,
         };
 

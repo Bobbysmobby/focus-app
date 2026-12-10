@@ -21,4 +21,12 @@ public static class FocusPaths
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "Focus",
         "logs");
+
+    public static string ServiceDataDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "Focus");
+
+    public static string ListCacheFile => Path.Combine(ServiceDataDirectory, "lists", "cache.txt");
+
+    public static string DnsBackupFile => Path.Combine(ServiceDataDirectory, "dns-backup.json");
 }

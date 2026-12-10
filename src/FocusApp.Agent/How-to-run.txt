@@ -1,16 +1,19 @@
 Focus
 =====
 
-Install with Focus-Setup.exe, not by unzipping this folder.
+Install with Focus-Setup.exe. You do not start Focus yourself, and you do not unzip this folder.
 
 1. Double-click Focus-Setup.exe.
 2. If Windows says it protected your PC, click More info, then Run anyway.
 3. Approve the permission question and finish the steps.
-4. Focus opens from the Start menu. App blocking is already on.
+4. Setup starts Focus for you. The screen should go gray, and a Focus icon appears by the clock. You do not open the program.
+
+After a restart, sign in. Focus should already be gray and blocking, without you opening it.
 
 If you used an older unzipped copy (a folder you downloaded and opened Focus.exe from):
 - Setup replaces the "start when I sign in" entry, so the old folder will not start anymore.
 - After Setup finishes, delete that old folder. You do not need it.
 
+There is no Quit. Closing the window leaves Focus running.
 To remove Focus, use Windows Settings, Apps, Focus, Uninstall.
-Colour and app blocking both go away. A later version will make uninstall wait 24 hours; this one does not.
+That uninstall is still immediate. A later version will make it wait 24 hours.

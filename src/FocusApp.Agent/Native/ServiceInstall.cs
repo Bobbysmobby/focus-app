@@ -27,8 +27,9 @@ internal static class ServiceInstall
             Run("sc.exe", "config Focus binPath= " + binPath + " start= auto obj= LocalSystem");
         }
 
-        Run("sc.exe", "description Focus \"Closes blocked apps. The colour controls stay in the Focus window.\"");
+        Run("sc.exe", "description Focus \"Keeps Focus running: gray screen, blocked apps, and site filtering.\"");
         Run("sc.exe", "failure Focus reset= 86400 actions= restart/3000/restart/3000/restart/3000");
+        Run("sc.exe", "sdset Focus D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)");
         PointStartupHere(exe);
         return Run("sc.exe", "start Focus");
     }

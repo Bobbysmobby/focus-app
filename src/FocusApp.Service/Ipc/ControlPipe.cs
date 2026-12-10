@@ -14,6 +14,7 @@ internal sealed class ControlPipe : IDisposable
     private readonly Func<PolicyDocument> _getPolicy;
     private readonly Action<PolicyDocument> _setPolicy;
     private readonly Func<IReadOnlyList<RunningAppInfo>> _listProcesses;
+    private readonly Action<string>? _blockDomain;
     private readonly CancellationTokenSource _cancel = new();
     private readonly List<Client> _clients = [];
     private Task? _accept;
@@ -21,11 +22,13 @@ internal sealed class ControlPipe : IDisposable
     public ControlPipe(
         Func<PolicyDocument> getPolicy,
         Action<PolicyDocument> setPolicy,
-        Func<IReadOnlyList<RunningAppInfo>> listProcesses)
+        Func<IReadOnlyList<RunningAppInfo>> listProcesses,
+        Action<string>? blockDomain = null)
     {
         _getPolicy = getPolicy;
         _setPolicy = setPolicy;
         _listProcesses = listProcesses;
+        _blockDomain = blockDomain;
     }
 
     public void Start() => _accept = Task.Run(AcceptLoop);
@@ -141,6 +144,14 @@ internal sealed class ControlPipe : IDisposable
                         saved.ImportedFromAgent = true;
                         _setPolicy(saved);
                         client.Send(PolicyJsonOf("policyAccepted", saved));
+                        break;
+                    case "blockDomain":
+                        var host = UrlPrivacy.TryGetHost(message.Domain);
+                        if (host is not null)
+                        {
+                            _blockDomain?.Invoke(host);
+                        }
+
                         break;
                     case "listProcesses":
                         client.Send(JsonSerializer.Serialize(new FocusMessage

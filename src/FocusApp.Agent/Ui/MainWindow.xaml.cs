@@ -13,10 +13,35 @@ public partial class MainWindow : Window
     private readonly CountdownWindow _countdown = new();
     private readonly EventWaitHandle _showEvent;
     private bool _refreshing;
-    private bool _quit;
-    private bool _shuttingDown;
     private string? _note;
     private string? _announcedBlock;
+
+    private void TrySetIcon()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                return;
+            }
+
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+            if (icon is null)
+            {
+                return;
+            }
+
+            Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(
+                icon.Handle,
+                Int32Rect.Empty,
+                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+        }
+        catch
+        {
+            // The window still opens if the icon cannot be read.
+        }
+    }
 
     public MainWindow(EventWaitHandle showEvent)
     {
@@ -24,7 +49,8 @@ public partial class MainWindow : Window
         _showEvent = showEvent;
         _controller = new AgentController(Dispatcher);
         _controller.Changed += Refresh;
-        _tray = new TrayIcon(ShowFromTray, Quit);
+        _tray = new TrayIcon(ShowFromTray);
+        TrySetIcon();
         BackendBox.Items.Add(new ComboBoxItem { Content = "Magnification", Tag = GrayscaleBackendKind.Magnification });
         BackendBox.Items.Add(new ComboBoxItem { Content = "Color Filters", Tag = GrayscaleBackendKind.ColorFilters });
         OtherCategoryBox.Items.Add(new ComboBoxItem { Content = "Gray", Tag = AppCategory.Grayscale });
@@ -50,24 +76,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (!_quit)
-        {
-            e.Cancel = true;
-            Hide();
-            return;
-        }
-
-        if (_shuttingDown)
-        {
-            return;
-        }
-
-        _shuttingDown = true;
-        _countdown.Close();
-        _controller.Shutdown();
-        _tray.Dispose();
-        base.OnClosing(e);
-        System.Windows.Application.Current.Shutdown();
+        e.Cancel = true;
+        Hide();
     }
 
     private void ShowFromTray()
@@ -75,12 +85,6 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
-    }
-
-    private void Quit()
-    {
-        _quit = true;
-        Close();
     }
 
     private void Refresh()
@@ -130,11 +134,18 @@ public partial class MainWindow : Window
                 ? "App blocking is on. Blocked apps are closed as soon as they start."
                 : "App blocking is off. Turn it on once. Windows will ask for permission.";
             InstallBlockingButton.Visibility = blockingOn ? Visibility.Collapsed : Visibility.Visible;
-            RemoveBlockingButton.Visibility = blockingOn ? Visibility.Visible : Visibility.Collapsed;
+            Fill(ExtraBlockList, _controller.Policy.Sites.Where(rule => rule.Category == AppCategory.Blocked).Select(rule => (rule.Domain, rule.Domain)));
+            FamilyDnsBox.IsChecked = _controller.Policy.UseFamilyDns;
             if (!string.IsNullOrWhiteSpace(_controller.LastBlocked) && _controller.LastBlocked != _announcedBlock)
             {
                 _announcedBlock = _controller.LastBlocked;
-                LastBlockedText.Text = "Last closed: " + _announcedBlock;
+                LastBlockedText.Text = _announcedBlock switch
+                {
+                    "An inappropriate site" => "Focus blocked an inappropriate site.",
+                    "Content filter paused" => "Focus could not filter sites, so browsing was left open.",
+                    "Family DNS is unreachable" => "Cloudflare for Families could not be reached. Lookups are using regular Cloudflare.",
+                    _ => "Last closed: " + _announcedBlock,
+                };
                 _tray.NotifyBlocked(_announcedBlock);
             }
 
@@ -269,11 +280,32 @@ public partial class MainWindow : Window
         _controller.BeginInstallBlocking();
     }
 
-    private void RemoveBlocking_Click(object sender, RoutedEventArgs e)
+    private void AddExtraSite_Click(object sender, RoutedEventArgs e)
     {
-        _note = "Approve the Windows question to turn app blocking off.";
-        Refresh();
-        _controller.BeginUninstallBlocking();
+        Run(() => _controller.TryAddSite(ExtraSiteBox.Text, AppCategory.Blocked, out var error) ? null : error);
+        if (string.IsNullOrWhiteSpace(_note))
+        {
+            ExtraSiteBox.Clear();
+        }
+    }
+
+    private void RemoveExtraSite_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExtraBlockList.SelectedItem is ListBoxItem item && item.Tag is string domain)
+        {
+            _controller.RemoveSite(domain);
+            _note = null;
+        }
+    }
+
+    private void FamilyDns_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_refreshing)
+        {
+            return;
+        }
+
+        _controller.SetFamilyDns(FamilyDnsBox.IsChecked == true);
     }
 
     private void PickRunning_Click(object sender, RoutedEventArgs e)
