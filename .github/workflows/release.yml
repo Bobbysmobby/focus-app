@@ -50,11 +50,13 @@ jobs:
           } else {
             Write-Host "No earlier release was found."
           }
+          $global:LASTEXITCODE = 0
           $buildNumber = $chosen.Build
           if ($buildNumber -lt 0) { $buildNumber = 0 }
           $text = "{0}.{1}.{2}" -f $chosen.Major, $chosen.Minor, $buildNumber
-          "version=$text" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$text" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8NoBOM
           Write-Host "Publishing $text"
+          exit 0
 
       - name: Test
         run: dotnet test FocusApp.sln -c Release --verbosity minimal -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -p:InformationalVersion=${{ steps.version.outputs.version }}
