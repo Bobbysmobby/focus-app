@@ -1,6 +1,7 @@
 using System.Windows;
 using FocusApp.Agent.Native;
 using FocusApp.Agent.Ui;
+using FocusApp.Service;
 
 namespace FocusApp.Agent;
 
@@ -9,6 +10,13 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Windows starts this same exe as LocalSystem. That process only closes apps.
+        // The window, colour filter, and hotkey stay in the per-user process.
+        if (FocusServiceHost.TryRun(args))
+        {
+            return;
+        }
+
         if (HasArg(args, "--install-service"))
         {
             Environment.Exit(ServiceInstall.Install());

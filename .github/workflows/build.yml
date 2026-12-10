@@ -32,33 +32,29 @@ jobs:
       - name: Test
         run: dotnet test FocusApp.sln -c Release --no-build --verbosity minimal
 
-      - name: Publish the tray app
+      - name: Publish Focus
         run: dotnet publish src/FocusApp.Agent/FocusApp.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/Focus
 
-      - name: Publish the service into the same folder
+      - name: Install Inno Setup
         shell: pwsh
         run: |
-          dotnet publish src/FocusApp.Service/FocusApp.Service.csproj -c Release -r win-x64 --self-contained true -o publish/service
-          Get-ChildItem publish/service -File | ForEach-Object {
-            $dest = Join-Path publish/Focus $_.Name
-            if (-not (Test-Path $dest)) { Copy-Item $_.FullName $dest }
-          }
-          Copy-Item publish/service/FocusService.exe publish/Focus/FocusService.exe -Force
-          Copy-Item publish/service/FocusService.dll publish/Focus/FocusService.dll -Force
-          Copy-Item publish/service/FocusService.deps.json publish/Focus/FocusService.deps.json -Force
-          if (Test-Path publish/service/FocusService.runtimeconfig.json) {
-            Copy-Item publish/service/FocusService.runtimeconfig.json publish/Focus/FocusService.runtimeconfig.json -Force
-          }
+          $setup = Join-Path $env:TEMP "innosetup.exe"
+          Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/releases/download/is-6_4_1/innosetup-6.4.1.exe" -OutFile $setup
+          Start-Process $setup -ArgumentList "/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES","/ALLUSERS" -Wait
 
-      - name: Zip the app
+      - name: Build the installer
         shell: pwsh
-        run: Compress-Archive -Path publish/Focus -DestinationPath Focus-win-x64.zip
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
+          & $iscc installer\Focus.iss
+          if (-not (Test-Path publish\Focus-Setup.exe)) { throw "Focus-Setup.exe was not produced." }
 
-      - name: Upload the build
+      - name: Upload the installer
         uses: actions/upload-artifact@v4
         with:
-          name: Focus-win-x64
-          path: Focus-win-x64.zip
+          name: Focus-Setup
+          path: publish/Focus-Setup.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -69,14 +65,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @"
-          Stage 1 test build of Focus for Windows 10 and 11.
+          Focus for Windows 10 and 11.
 
-          1. Download Focus-win-x64.zip.
-          2. Unzip it into a folder you will keep, such as Documents\Focus.
-          3. Open the Focus folder and double-click Focus.exe.
-          4. If Windows says it protected your PC, choose More info, then Run anyway. This build is not code-signed.
+          1. Download Focus-Setup.exe.
+          2. Double-click it and approve Windows.
+          3. If Windows says it protected your PC, choose More info, then Run anyway. This build is not code-signed.
 
-          How-to-run.txt inside the zip explains what to try. The README in the repository has the full checklist.
+          Setup puts Focus in Program Files, adds a Start menu entry, and turns on app blocking.
           "@
           Set-Content -Path release-notes.txt -Value $notes -Encoding utf8
-          gh release create "${{ github.ref_name }}" Focus-win-x64.zip --title "Focus ${{ github.ref_name }}" --notes-file release-notes.txt
+          gh release create "${{ github.ref_name }}" publish/Focus-Setup.exe --title "Focus ${{ github.ref_name }}" --notes-file release-notes.txt

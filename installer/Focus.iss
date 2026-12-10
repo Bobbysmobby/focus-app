@@ -1,0 +1,60 @@
+; One Setup.exe. Files land in Program Files\Focus. Joel only double-clicks Setup.
+
+#define MyAppName "Focus"
+#define MyAppVersion "0.2.0"
+#define MyAppExeName "Focus.exe"
+
+[Setup]
+AppId={{8F4E2A91-6C3D-4B7E-9A15-2D8F0C6B4E71}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher=Focus
+DefaultDirName={autopf}\Focus
+DefaultGroupName=Focus
+DisableProgramGroupPage=yes
+OutputDir=..\publish
+OutputBaseFilename=Focus-Setup
+Compression=lzma2
+SolidCompression=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+UninstallDisplayIcon={app}\{#MyAppExeName}
+WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
+AppMutex=Local\Focus.Agent
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Add a desktop icon"; GroupDescription: "Extra:"; Flags: unchecked
+
+[Files]
+Source: "..\publish\Focus\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
+
+[Icons]
+Name: "{group}\Focus"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\Focus"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+; Replaces the old sign-in entry from the unzipped test folder.
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Focus"; ValueData: """{app}\{#MyAppExeName}"" --autostart"; Flags: uninsdeletevalue
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-service"; StatusMsg: "Turning on app blocking..."; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Description: "Start Focus"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-service"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFocusService"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  { The previous build's service may still have Focus.exe or FocusService.exe open. }
+  Exec('sc.exe', 'stop Focus', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

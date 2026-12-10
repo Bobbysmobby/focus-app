@@ -12,7 +12,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <!-- WinForms and WPF both add implicit usings. Keeping them off avoids Color, ListBox, and Point clashes. -->
     <ImplicitUsings>disable</ImplicitUsings>
-    <Description>Focus stage 1: grayscale that follows the front app.</Description>
+    <Description>Focus: grayscale and app blocking.</Description>
     <NoWarn>$(NoWarn);CS8618</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
@@ -21,6 +21,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\FocusApp.Core\FocusApp.Core.csproj" />
+    <ProjectReference Include="..\FocusApp.Service\FocusApp.Service.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="How-to-run.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

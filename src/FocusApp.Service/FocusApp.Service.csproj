@@ -1,12 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
     <RootNamespace>FocusApp.Service</RootNamespace>
-    <AssemblyName>FocusService</AssemblyName>
     <PlatformTarget>x64</PlatformTarget>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
-    <Description>Focus background service. Closes blocked apps.</Description>
+    <Description>Focus background service logic, hosted inside Focus.exe.</Description>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>

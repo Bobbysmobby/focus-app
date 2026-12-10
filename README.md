@@ -4,32 +4,27 @@ Focus turns the screen gray, then lets chosen apps and Chrome sites stay in colo
 
 It is for one person, on Windows 10 or Windows 11. The download is not signed, so Windows shows an “unknown publisher” warning the first time it runs.
 
-## Install the test build
+## Install
 
-1. Put the app in a folder you will keep, for example `Documents\Focus`. Do not run it from inside the zip.
-2. Open that folder and double-click `Focus.exe`.
-3. If Windows says **Windows protected your PC**, click **More info**, then **Run anyway**.
-4. A window opens and a round icon appears by the clock. Most of the screen should turn gray.
+1. Download **Focus-Setup.exe** from the successful GitHub Actions run (the **Focus-Setup** artifact), or from [Releases](https://github.com/Bobbysmobby/focus-app/releases) when a numbered release exists.
+2. Double-click it. If Windows says **Windows protected your PC**, click **More info**, then **Run anyway**.
+3. Approve the permission question and click through the steps.
+4. Focus is in the Start menu, under Program Files, and starts when you sign in. App blocking is turned on for you. A window opens and a round icon appears by the clock.
 
-Where to download:
-
-- **Easiest, after a numbered release exists:** the [Releases](https://github.com/Bobbysmobby/focus-app/releases) page. Download `Focus-win-x64.zip`.
-- **From a pull request or a recent commit:** open the **Actions** tab, open the latest **Build** run that succeeded, and download the **Focus-win-x64** artifact. You need to be signed in to GitHub.
+To remove it, open Windows Settings, Apps, Focus, Uninstall. That is immediate in this version. A later version will make uninstall wait 24 hours.
 
 Closing the window does not quit. Focus keeps running. To stop it and put normal colour back, right-click the tray icon and choose **Quit and restore colour**.
 
 “Start Focus when I sign in” is on the first time you run it. After a restart, sign in and Focus should set the colour again without you opening it. The window stays hidden; use the tray icon. Uncheck the box if you only wanted a one-off test. If you move the folder later, run `Focus.exe` once from the new place so the sign-in shortcut points at it.
 
-## Upgrade from the first test build
+## Upgrade from an unzipped test folder
 
-1. Right-click the Focus icon by the clock and choose **Quit and restore colour**.
-2. Download the new zip from the successful GitHub Actions run (the **Focus-win-x64** artifact).
-3. Unzip it over the old folder, or into a new folder such as `Documents\Focus`.
-4. Double-click `Focus.exe`. If Windows warns you, choose **More info**, then **Run anyway**.
-5. Click **Turn on app blocking** and approve the Windows permission question. You only do this once.
-6. The window should say app blocking is on.
+1. Quit Focus from the tray icon (**Quit and restore colour**) if it is running.
+2. Double-click **Focus-Setup.exe** and approve Windows.
+3. Setup replaces the old "start when I sign in" entry, so the unzipped folder will not start on its own anymore.
+4. Delete that old folder (for example `Downloads\Focus` or `Documents\Focus`). Program Files is the copy that matters now.
 
-To stop closing apps, click **Turn off app blocking** and approve Windows again. That removes the background service. The colour controls keep working.
+To stop closing apps without removing Focus, click **Turn off app blocking** in the window and approve Windows. Colour keeps working.
 
 ## What this version does
 
@@ -88,9 +83,9 @@ Right-click the Focus icon and choose **Quit and restore colour**. If Focus is n
 
 | Piece | What it is in this version |
 | --- | --- |
-| `Focus.exe` | The tray app you run. It watches the front window, reads Chrome’s address bar, switches gray on or off, and asks Windows once for permission to install blocking. |
+| `Focus-Setup.exe` | The only file you download. It installs Focus into Program Files. |
+| `Focus.exe` | The one program. Your sign-in starts it for colour, hotkeys, and the window. Windows also starts the same file in the background, with higher rights, to close blocked apps. |
 | `FocusApp.Core` | The rules, the 15-second timer, and the decision of which apps to close. Tested without Windows. |
-| `FocusService.exe` | The background service. After you turn on app blocking, Windows starts it and it closes blocked apps. |
 | `FocusDashboard` | A placeholder window. The real dashboard comes later. |
 
 The screen is never covered with a gray overlay. Windows itself tints the whole desktop. That is why every monitor changes at once, and why a video that does not go through the desktop compositor might not change.

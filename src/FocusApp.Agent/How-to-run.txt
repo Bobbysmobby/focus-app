@@ -1,32 +1,16 @@
-Focus — colour and app blocking
-================================
+Focus
+=====
 
-If you already have the first test version running:
-1. Right-click the Focus icon by the clock and choose Quit and restore colour.
-2. Unzip this download into the same folder, replacing the old files.
-   Or unzip it into a new folder such as Documents\Focus.
-3. Double-click Focus.exe.
-4. If Windows says it protected your PC, click More info, then Run anyway.
+Install with Focus-Setup.exe, not by unzipping this folder.
 
-Turn on closing of blocked apps (once):
-1. In the Focus window, click Turn on app blocking.
-2. Approve the Windows permission question.
-3. The window should then say app blocking is on.
+1. Double-click Focus-Setup.exe.
+2. If Windows says it protected your PC, click More info, then Run anyway.
+3. Approve the permission question and finish the steps.
+4. Focus opens from the Start menu. App blocking is already on.
 
-What to try
------------
-- Switch apps. Gray follows apps that are not on the colour list.
-- Click Block a running app, or Choose a program, and set one to Blocked.
-  Start that program. It should close at once, with a notification.
-- Rename a copy of a blocked program and start the copy. It should still close.
-- Open Microsoft Edge. It should close. Chrome should stay open.
-- Open something that is part of Windows, such as Settings or the widgets.
-  Those should keep working. They use a browser engine in the background.
-- Press Right Ctrl and Right Shift for 15 seconds of colour.
-  Pressing again during those 15 seconds does not add time.
+If you used an older unzipped copy (a folder you downloaded and opened Focus.exe from):
+- Setup replaces the "start when I sign in" entry, so the old folder will not start anymore.
+- After Setup finishes, delete that old folder. You do not need it.
 
-To stop closing apps, click Turn off app blocking and approve Windows.
-To quit Focus and put the colour back, use the tray icon: Quit and restore colour.
-
-Website addresses are not saved. Your lists are in %AppData%\Focus\policy.json.
-The service copy used for blocking is in %ProgramData%\Focus\policy.json.
+To remove Focus, use Windows Settings, Apps, Focus, Uninstall.
+Colour and app blocking both go away. A later version will make uninstall wait 24 hours; this one does not.
