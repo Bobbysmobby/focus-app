@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>FocusApp.Agent</RootNamespace>
+    <AssemblyName>Focus</AssemblyName>
+    <StartupObject>FocusApp.Agent.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- WinForms and WPF both add implicit usings. Keeping them off avoids Color, ListBox, and Point clashes. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Description>Focus stage 1: grayscale that follows the front app.</Description>
+    <NoWarn>$(NoWarn);CS8618</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FocusApp.Core\FocusApp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="How-to-run.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

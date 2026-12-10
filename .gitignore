@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+publish/
+artifacts/
+TestResults/
+*.trx
+*.log
+.dotnet/
+.tools/
