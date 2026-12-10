@@ -26,6 +26,46 @@ public static class PolicyEdits
         return true;
     }
 
+    public static AppRule AddFingerprint(PolicyDocument document, AppFingerprint app, AppCategory category)
+    {
+        var key = FingerprintKey(app);
+        if (!AppRuleKey.TryParse(key, out var match))
+        {
+            throw new ArgumentException("This program does not have a path or name Focus can store.", nameof(app));
+        }
+
+        var canonical = AppRuleKey.Format(match);
+        document.Apps.RemoveAll(existing => string.Equals(existing.Key, canonical, StringComparison.OrdinalIgnoreCase));
+        var rule = new AppRule
+        {
+            Key = canonical,
+            Category = category,
+            DisplayName = BrowserGuard.FriendlyName(app),
+            OriginalFileName = Browsers.Exe(app.OriginalFileName),
+            Publisher = PublisherName.Simplify(app.Publisher),
+            Sha256 = HashText.Normalize(app.Sha256),
+            ProductName = string.IsNullOrWhiteSpace(app.ProductName) ? null : app.ProductName.Trim(),
+        };
+        document.Apps.Add(rule);
+        return rule;
+    }
+
+    public static string FingerprintKey(AppFingerprint app)
+    {
+        if (!string.IsNullOrWhiteSpace(app.ImagePath))
+        {
+            return "path:" + app.ImagePath;
+        }
+
+        if (!string.IsNullOrWhiteSpace(app.Aumid))
+        {
+            return "aumid:" + app.Aumid;
+        }
+
+        var exe = Browsers.Exe(app.FileName) ?? Browsers.Exe(app.OriginalFileName);
+        return exe is null ? "" : "exe:" + exe;
+    }
+
     public static void RemoveApp(PolicyDocument document, string key)
     {
         if (!AppRuleKey.TryParse(key, out var match))

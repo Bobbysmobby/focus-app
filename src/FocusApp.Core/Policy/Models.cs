@@ -51,6 +51,16 @@ public sealed class AppRule
     public string Key { get; set; } = "";
 
     public AppCategory Category { get; set; }
+
+    public string? DisplayName { get; set; }
+
+    public string? OriginalFileName { get; set; }
+
+    public string? Publisher { get; set; }
+
+    public string? Sha256 { get; set; }
+
+    public string? ProductName { get; set; }
 }
 
 public sealed class SiteRule

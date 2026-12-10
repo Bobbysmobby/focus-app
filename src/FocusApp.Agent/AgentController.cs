@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using FocusApp.Core.Config;
+using FocusApp.Core.Content;
 using FocusApp.Core.Grayscale;
 using FocusApp.Core.Logging;
 using FocusApp.Core.Policy;
 using FocusApp.Core.State;
 using FocusApp.Core.Time;
+using FocusApp.Core.Unlock;
 using FocusApp.Agent.Native;
 
 namespace FocusApp.Agent;
@@ -26,8 +29,13 @@ internal sealed class AgentController : IDisposable
     private readonly DispatcherTimer _safety;
     private readonly DispatcherTimer _countdown;
     private DispatcherTimer? _revealEnd;
+    private readonly BlockingClient _blocking;
     private PolicyDocument _policy;
+    private PolicyDocument _enforced;
+    private List<UnlockStatus> _unlocks = [];
+    private bool _authoritative;
     private LiveWindow? _current;
+    private bool _applyingRemote;
     private int _foregroundVersion;
     private bool _disposed;
 
@@ -36,6 +44,7 @@ internal sealed class AgentController : IDisposable
         _dispatcher = dispatcher;
         _store = new PolicyStore(FocusPaths.PolicyFile);
         _policy = _store.Load();
+        _enforced = Loosening.Strict(_policy);
         _machine = new FocusStateMachine(_engine, TimeSpan.FromSeconds(_policy.RevealDurationSeconds));
         _coordinator = new GrayscaleCoordinator(_magnification, _colorFilters, _policy.Backend);
         _events = new WindowEvents(dispatcher, OnForegroundSignal, OnChromeSignal);
@@ -45,13 +54,16 @@ internal sealed class AgentController : IDisposable
         _safety.Tick += (_, _) => SafetyNet();
         _countdown = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _countdown.Tick += (_, _) => OnCountdownTick();
+        _blocking = new BlockingClient(dispatcher, () => Changed?.Invoke(), OnRemotePolicy, OnAppBlocked, OnUpdateNotice);
     }
 
     public event Action? Changed;
 
     public SessionState State => _machine.State;
 
-    public PolicyDocument Policy => _policy;
+    public PolicyDocument Policy => _enforced;
+
+    public IReadOnlyList<UnlockStatus> Unlocks => _unlocks;
 
     public GrayscaleBackendKind Backend => _coordinator.ActiveKind;
 
@@ -67,6 +79,14 @@ internal sealed class AgentController : IDisposable
 
     public LatencySample? LastLatency =>
         _coordinator.Latency.Recent.Count == 0 ? null : _coordinator.Latency.Recent[^1];
+
+    public bool BlockingOn => _blocking.IsConnected;
+
+    public string? LastBlocked { get; private set; }
+
+    public string? LastUpdate { get; private set; }
+
+    public string VersionLabel { get; } = FormatVersion();
 
     public void Start()
     {
@@ -92,9 +112,11 @@ internal sealed class AgentController : IDisposable
         {
             FileLog.Write("Could not watch sign-in and sleep: " + LogScrubber.Scrub(ex.Message));
         }
+        _colorFilters.LockHotkey();
         _colorFilters.Watch(OnColorFilterRegistryChanged);
         HandleForeground(ForegroundProbe.Capture(), initial: true);
         _safety.Start();
+        _blocking.Start();
     }
 
     public void SetBackend(GrayscaleBackendKind kind)
@@ -104,9 +126,11 @@ internal sealed class AgentController : IDisposable
             return;
         }
 
-        _coordinator.Use(kind, _machine.State.Color);
+        _coordinator.Use(kind, Shown(_machine.State.Color));
         _policy.Backend = kind;
+        _enforced.Backend = kind;
         _store.Save(_policy);
+        PublishPolicy();
         FileLog.Write("Method is now " + kind + ".");
         Changed?.Invoke();
     }
@@ -186,8 +210,40 @@ internal sealed class AgentController : IDisposable
         _policy.StartWithWindows = enabled;
         Autostart.Set(enabled);
         _store.Save(_policy);
+        PublishPolicy();
         Changed?.Invoke();
     }
+
+    public bool TryAddProgram(string path, AppCategory category, out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            error = "That program was not found.";
+            return false;
+        }
+
+        var fingerprint = AppInspector.WithHash(AppInspector.Read(path));
+        if (BrowserGuard.IsProtectedComponent(fingerprint))
+        {
+            error = "That is part of Windows, so Focus will not close it.";
+            return false;
+        }
+
+        if (BrowserGuard.IsNonChromeBrowser(fingerprint) && category != AppCategory.Blocked)
+        {
+            error = BrowserGuard.FriendlyName(fingerprint) + " is always closed. Chrome is the browser that stays available.";
+            return false;
+        }
+
+        PolicyEdits.AddFingerprint(_policy, fingerprint, category);
+        SaveAndRecompute();
+        error = null;
+        return true;
+    }
+
+    public void BeginInstallBlocking() => RunElevated("--install-service");
+
+    public void BeginUninstallBlocking() => RunElevated("--uninstall-service");
 
     public void BeginChordRecording()
     {
@@ -220,30 +276,213 @@ internal sealed class AgentController : IDisposable
         _events.Dispose();
         _chord.Dispose();
         _chrome.Dispose();
+        _blocking.Dispose();
         _colorFilters.Dispose();
         try
         {
-            _magnification.Apply(false);
-            _colorFilters.RestoreOriginal();
             _magnification.Release();
         }
         catch (Exception ex)
         {
-            FileLog.Write("Restore failed: " + LogScrubber.Scrub(ex.Message));
+            FileLog.Write("Release failed: " + LogScrubber.Scrub(ex.Message));
         }
 
-        FileLog.Write("Focus stopped and colour was restored.");
+        FileLog.Write("Focus stopped.");
+    }
+
+    public void SetFamilyDns(bool enabled)
+    {
+        _policy.UseFamilyDns = enabled;
+        SaveAndRecompute();
+    }
+
+    public void RequestGrayscaleOff()
+    {
+        _policy.GrayscaleEnabled = false;
+        SaveAndRecompute();
+    }
+
+    public void RequestBlockingOff()
+    {
+        _policy.BlockingEnabled = false;
+        SaveAndRecompute();
+    }
+
+    public void RequestUninstall() => _blocking.RequestUninstall();
+
+    public void CancelUnlock(string id) => _blocking.CancelUnlock(id);
+
+    public void TickUnlockDisplay()
+    {
+        var changed = false;
+        foreach (var unlock in _unlocks)
+        {
+            if (unlock.RemainingSeconds > 0)
+            {
+                unlock.RemainingSeconds--;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    private void ConsiderSite(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return;
+        }
+
+        string? title = null;
+        try
+        {
+            if (_current is not null)
+            {
+                title = WindowTitle.Read(_current.Hwnd);
+            }
+        }
+        catch
+        {
+            title = null;
+        }
+
+        var decision = ContentFilter.Decide(host, title, new FilterSnapshot
+        {
+            UserBlocks = new DomainBlocklist(
+                _enforced.Sites.Where(site => site.Category == AppCategory.Blocked).Select(site => site.Domain)),
+        });
+        title = null;
+        if (decision.Action != ContentAction.Block)
+        {
+            return;
+        }
+
+        _chrome.GoBlank();
+        if (_blocking.IsConnected)
+        {
+            _blocking.ReportSite(host);
+            return;
+        }
+
+        LastBlocked = "An inappropriate site";
+        Changed?.Invoke();
     }
 
     public void Dispose() => Shutdown();
 
+    private void OnRemotePolicy(PolicyDocument remote, IReadOnlyList<UnlockStatus> unlocks)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var incoming = PolicyDocument.Normalize(remote);
+        if (!incoming.ImportedFromAgent && incoming.Apps.Count == 0 && _policy.Apps.Count > 0)
+        {
+            _policy.ImportedFromAgent = true;
+            _store.Save(_policy);
+            _blocking.SendPolicy(_policy);
+            Changed?.Invoke();
+            return;
+        }
+
+        _unlocks = unlocks.ToList();
+        _authoritative = true;
+        _policy = incoming;
+        _enforced = PolicyDocument.Normalize(remote);
+        _applyingRemote = true;
+        try
+        {
+            var step = _machine.OnPolicyChanged(_enforced, _clock.UtcNow);
+            Apply(step.State.Color, force: !_enforced.GrayscaleEnabled || step.ColorChanged);
+            _store.Save(_policy);
+            Changed?.Invoke();
+        }
+        finally
+        {
+            _applyingRemote = false;
+        }
+    }
+
+    private void OnUpdateNotice(string text)
+    {
+        LastUpdate = text;
+        Changed?.Invoke();
+    }
+
+    private static string FormatVersion()
+    {
+        var info = (System.Reflection.Assembly.GetExecutingAssembly()
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .FirstOrDefault() as System.Reflection.AssemblyInformationalVersionAttribute)
+            ?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info))
+        {
+            var plus = info.IndexOf('+', StringComparison.Ordinal);
+            return plus > 0 ? info[..plus] : info;
+        }
+
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        return version is null ? "" : version.ToString(3);
+    }
+
+    private void OnAppBlocked(string name)
+    {
+        LastBlocked = name;
+        Changed?.Invoke();
+    }
+
+    private void PublishPolicy()
+    {
+        if (!_applyingRemote)
+        {
+            _blocking.SendPolicy(_policy);
+        }
+    }
+
+    private void RunElevated(string argument)
+    {
+        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Focus.exe");
+        Task.Run(() =>
+        {
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(exe, argument)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                });
+                process?.WaitForExit();
+            }
+            catch (Exception ex)
+            {
+                FileLog.Write("The admin step was not completed: " + ex.Message);
+            }
+
+            _dispatcher.BeginInvoke(() => Changed?.Invoke());
+        });
+    }
+
     private void SaveAndRecompute()
     {
         _store.Save(_policy);
-        var step = _machine.OnPolicyChanged(_policy, _clock.UtcNow);
-        if (step.ColorChanged)
+        _enforced = _authoritative
+            ? Loosening.WithTightening(_enforced, _policy)
+            : Loosening.Strict(_policy);
+        var step = _machine.OnPolicyChanged(_enforced, _clock.UtcNow);
+        if (step.ColorChanged || !_enforced.GrayscaleEnabled)
         {
-            Apply(step.State.Color, force: false);
+            Apply(step.State.Color, force: !_enforced.GrayscaleEnabled);
+        }
+
+        if (!_applyingRemote)
+        {
+            PublishPolicy();
         }
 
         Changed?.Invoke();
@@ -290,7 +529,12 @@ internal sealed class AgentController : IDisposable
             return;
         }
 
-        var step = _machine.OnChromeLocation(location, _policy, _clock.UtcNow);
+        if (location.Kind == ChromeLocationKind.KnownHost)
+        {
+            ConsiderSite(location.Host);
+        }
+
+        var step = _machine.OnChromeLocation(location, _enforced, _clock.UtcNow);
         if (step.ColorChanged)
         {
             Apply(step.State.Color, force: false);
@@ -311,7 +555,7 @@ internal sealed class AgentController : IDisposable
         }
 
         var previousEnd = _machine.State.RevealEndsAt;
-        var step = _machine.OnRevealChord(_policy, _clock.UtcNow);
+        var step = _machine.OnRevealChord(_enforced, _clock.UtcNow);
         if (step.ColorChanged)
         {
             Apply(step.State.Color, force: false);
@@ -335,6 +579,7 @@ internal sealed class AgentController : IDisposable
         _policy.Chord.PrimaryVirtualKey = primary;
         _policy.Chord.SecondaryVirtualKey = secondary;
         _store.Save(_policy);
+        PublishPolicy();
         FileLog.Write("Colour reveal keys changed.");
         Changed?.Invoke();
     }
@@ -357,7 +602,7 @@ internal sealed class AgentController : IDisposable
             return;
         }
 
-        var step = _machine.OnForeground(live.Snapshot, _policy, _clock.UtcNow);
+        var step = _machine.OnForeground(live.Snapshot, _enforced, _clock.UtcNow);
         if (!WindowFilter.IsTransient(live.Snapshot))
         {
             _current = live;
@@ -398,7 +643,7 @@ internal sealed class AgentController : IDisposable
 
     private void OnRevealDeadline()
     {
-        var step = _machine.OnTime(_policy, _clock.UtcNow);
+        var step = _machine.OnTime(_enforced, _clock.UtcNow);
         if (_machine.State.RevealActive)
         {
             ArmReveal();
@@ -500,7 +745,13 @@ internal sealed class AgentController : IDisposable
                 return;
             }
 
-            var wantGray = _machine.State.Color == DesiredColor.Grayscale;
+            if (_authoritative && !_enforced.GrayscaleEnabled)
+            {
+                return;
+            }
+
+            _colorFilters.LockHotkey();
+            var wantGray = Shown(_machine.State.Color) == DesiredColor.Grayscale;
             if (_coordinator.ActiveKind != GrayscaleBackendKind.ColorFilters)
             {
                 if (_colorFilters.TryReadIsGrayscale(out var on) && on)
@@ -545,9 +796,24 @@ internal sealed class AgentController : IDisposable
         HandleForeground(ForegroundProbe.Capture(), initial: false);
     }
 
+    private DesiredColor Shown(DesiredColor color)
+    {
+        if (_authoritative && !_enforced.GrayscaleEnabled)
+        {
+            return DesiredColor.FullColor;
+        }
+
+        if (!_authoritative && _machine.State.Reason != DecisionReason.RevealActive)
+        {
+            return DesiredColor.Grayscale;
+        }
+
+        return color;
+    }
+
     private void Apply(DesiredColor color, bool force)
     {
-        var result = _coordinator.Apply(color, force);
+        var result = _coordinator.Apply(Shown(color), force);
         if (!result.Success)
         {
             FileLog.Write("Colour change failed: " + LogScrubber.Scrub(result.Error));

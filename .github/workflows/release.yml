@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish Focus-Setup
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Choose a newer version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $base = [version]([string]$props.Project.PropertyGroup.Version)
+          $chosen = $base
+          $tag = $null
+          try {
+            $tag = gh release view --repo Bobbysmobby/focus-app --json tagName --jq .tagName 2>$null
+            if ($LASTEXITCODE -ne 0) { $tag = $null }
+          } catch {
+            $tag = $null
+          }
+          if ($tag) {
+            $parsed = [version]($tag.Trim().TrimStart('v','V'))
+            if ($parsed -ge $base) {
+              $build = $parsed.Build
+              if ($build -lt 0) { $build = 0 }
+              $chosen = [version]::new($parsed.Major, $parsed.Minor, $build + 1)
+            }
+          } else {
+            Write-Host "No earlier release was found."
+          }
+          $buildNumber = $chosen.Build
+          if ($buildNumber -lt 0) { $buildNumber = 0 }
+          $text = "{0}.{1}.{2}" -f $chosen.Major, $chosen.Minor, $buildNumber
+          "version=$text" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Publishing $text"
+
+      - name: Test
+        run: dotnet test FocusApp.sln -c Release --verbosity minimal -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -p:InformationalVersion=${{ steps.version.outputs.version }}
+
+      - name: Publish Focus
+        run: dotnet publish src/FocusApp.Agent/FocusApp.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/Focus -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -p:InformationalVersion=${{ steps.version.outputs.version }}
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:TEMP "innosetup.exe"
+          Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/releases/download/is-6_4_1/innosetup-6.4.1.exe" -OutFile $setup
+          Start-Process $setup -ArgumentList "/VERYSILENT","/NORESTART","/SUPPRESSMSGBOXES","/ALLUSERS" -Wait
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler was not found." }
+          & $iscc installer\Focus.iss "/DMyAppVersion=${{ steps.version.outputs.version }}"
+          if (-not (Test-Path publish\Focus-Setup.exe)) { throw "Focus-Setup.exe was not produced." }
+
+      - name: Write the checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash publish\Focus-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Focus-Setup.exe" | Set-Content -Path publish\SHA256SUMS.txt -Encoding ascii
+
+      - name: Publish the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $notes = @"
+          Focus $version for Windows 10 and 11.
+
+          If Focus is already installed, it downloads this release by itself. Your lists and the 24-hour wait are kept.
+
+          To install the first time, download Focus-Setup.exe and run it. If Windows says it protected your PC, choose More info, then Run anyway. This build is not code-signed.
+          "@
+          Set-Content -Path release-notes.txt -Value $notes -Encoding utf8
+          gh release create "v$version" publish/Focus-Setup.exe publish/SHA256SUMS.txt --repo Bobbysmobby/focus-app --title "Focus $version" --notes-file release-notes.txt

@@ -98,6 +98,30 @@ internal sealed class ColorFilterSwitch : IGrayscaleSwitch, IDisposable
             ?? throw new InvalidOperationException("The colour filter setting could not be opened.");
         key.SetValue("Active", active, RegistryValueKind.DWord);
         key.SetValue("FilterType", filterType, RegistryValueKind.DWord);
+        key.SetValue("HotkeyEnabled", 0, RegistryValueKind.DWord);
+    }
+
+    public void LockHotkey()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
+            if (key is null)
+            {
+                return;
+            }
+
+            if (key.GetValue("HotkeyEnabled") is int enabled && enabled == 0)
+            {
+                return;
+            }
+
+            key.SetValue("HotkeyEnabled", 0, RegistryValueKind.DWord);
+        }
+        catch
+        {
+            // The colour filter can still be put back by the registry watch.
+        }
     }
 
     private static bool RunAtBroker()

@@ -1,32 +1,22 @@
-Focus 0.1.0 — stage 1 colour test
-================================
+Focus
+=====
 
-1. Unzip this folder somewhere you will keep it, for example Documents\Focus.
-   Do not run it from inside the zip.
-2. Open the Focus folder and double-click Focus.exe.
-3. If Windows says "Windows protected your PC":
-   click More info, then Run anyway.
-   That warning is normal. This test build is not signed by a company.
-4. A window opens, and a round icon appears by the clock.
-   Most of the screen should turn gray.
-5. Closing the window does not quit. Focus keeps running.
-   To stop it and put the colour back: right-click the tray icon,
-   then "Quit and restore colour".
+Install with Focus-Setup.exe. You do not start Focus yourself, and you do not unzip this folder.
 
-What to try
------------
-- Switch between apps. Gray should follow the app in front.
-- Click "Keep this app in colour", then switch to that app. It should be in colour.
-- In Chrome, open a site and click "Keep this site in colour".
-  Other sites, and any moment Focus cannot read the address bar, stay gray.
-- Press Right Ctrl and Right Shift together. Colour for 15 seconds.
-  Pressing them again during those 15 seconds does not add time.
-- Use "Compare speed" once. The screen will flicker. That times the two methods.
-  If Magnification looks wrong on an HDR screen, choose Color Filters in Method.
+1. Double-click Focus-Setup.exe.
+2. If Windows says it protected your PC, click More info, then Run anyway.
+3. Approve the permission question and finish the steps.
+4. Setup starts Focus for you. The screen should go gray, and a Focus icon appears by the clock. You do not open the program.
 
-Start with Windows is on by default, so Focus comes back after you sign in.
-Uncheck it if you only wanted a one-off test.
+After a restart, sign in. Focus should already be gray and blocking, without you opening it.
 
-Website addresses are not saved and are not written to the log.
-Your lists are in %AppData%\Focus\policy.json.
-The log is in %LocalAppData%\Focus\logs\agent.log.
+After this copy is installed from the main release, later versions download themselves. You do not fetch them from GitHub. If the download fails, the copy you have stays.
+
+If you used an older unzipped copy (a folder you downloaded and opened Focus.exe from):
+- Setup replaces the "start when I sign in" entry, so the old folder will not start anymore.
+- After Setup finishes, delete that old folder. You do not need it.
+
+There is no Quit. Closing the window leaves Focus running.
+To remove Focus, open the window, choose Uninstall Focus, and wait 24 hours.
+You can cancel that wait. After it finishes you have about an hour to uninstall from Windows Settings.
+Changing the clock does not make the wait finish sooner.

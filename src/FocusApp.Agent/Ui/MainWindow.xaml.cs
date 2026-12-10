@@ -13,9 +13,36 @@ public partial class MainWindow : Window
     private readonly CountdownWindow _countdown = new();
     private readonly EventWaitHandle _showEvent;
     private bool _refreshing;
-    private bool _quit;
-    private bool _shuttingDown;
     private string? _note;
+    private string? _announcedBlock;
+    private string? _announcedUpdate;
+
+    private void TrySetIcon()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                return;
+            }
+
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+            if (icon is null)
+            {
+                return;
+            }
+
+            Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(
+                icon.Handle,
+                Int32Rect.Empty,
+                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+        }
+        catch
+        {
+            // The window still opens if the icon cannot be read.
+        }
+    }
 
     public MainWindow(EventWaitHandle showEvent)
     {
@@ -23,7 +50,8 @@ public partial class MainWindow : Window
         _showEvent = showEvent;
         _controller = new AgentController(Dispatcher);
         _controller.Changed += Refresh;
-        _tray = new TrayIcon(ShowFromTray, Quit);
+        _tray = new TrayIcon(ShowFromTray);
+        TrySetIcon();
         BackendBox.Items.Add(new ComboBoxItem { Content = "Magnification", Tag = GrayscaleBackendKind.Magnification });
         BackendBox.Items.Add(new ComboBoxItem { Content = "Color Filters", Tag = GrayscaleBackendKind.ColorFilters });
         OtherCategoryBox.Items.Add(new ComboBoxItem { Content = "Gray", Tag = AppCategory.Grayscale });
@@ -32,6 +60,9 @@ public partial class MainWindow : Window
         OtherKindBox.Items.Add("App");
         OtherKindBox.Items.Add("Site");
         OtherKindBox.SelectedIndex = 0;
+        var unlockTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        unlockTimer.Tick += (_, _) => _controller.TickUnlockDisplay();
+        unlockTimer.Start();
         ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) =>
         {
             _showEvent.Reset();
@@ -49,24 +80,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (!_quit)
-        {
-            e.Cancel = true;
-            Hide();
-            return;
-        }
-
-        if (_shuttingDown)
-        {
-            return;
-        }
-
-        _shuttingDown = true;
-        _countdown.Close();
-        _controller.Shutdown();
-        _tray.Dispose();
-        base.OnClosing(e);
-        System.Windows.Application.Current.Shutdown();
+        e.Cancel = true;
+        Hide();
     }
 
     private void ShowFromTray()
@@ -74,12 +89,6 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
-    }
-
-    private void Quit()
-    {
-        _quit = true;
-        Close();
     }
 
     private void Refresh()
@@ -122,7 +131,28 @@ public partial class MainWindow : Window
 
             Fill(AppList, _controller.Policy.Apps.Where(rule => rule.Category == AppCategory.FullColor).Select(rule => (Label(rule), rule.Key)));
             Fill(SiteList, _controller.Policy.Sites.Where(rule => rule.Category == AppCategory.FullColor).Select(rule => (rule.Domain, rule.Domain)));
+            Fill(BlockList, _controller.Policy.Apps.Where(rule => rule.Category == AppCategory.Blocked).Select(rule => (Label(rule), rule.Key)));
             Fill(OtherList, OtherRules());
+            var blockingOn = _controller.BlockingOn;
+            BlockingStatusText.Text = blockingOn
+                ? "App blocking is on. Blocked apps are closed as soon as they start."
+                : "App blocking is off. Turn it on once. Windows will ask for permission.";
+            InstallBlockingButton.Visibility = blockingOn ? Visibility.Collapsed : Visibility.Visible;
+            Fill(ExtraBlockList, _controller.Policy.Sites.Where(rule => rule.Category == AppCategory.Blocked).Select(rule => (rule.Domain, rule.Domain)));
+            FamilyDnsBox.IsChecked = _controller.Policy.UseFamilyDns;
+            RebuildUnlocks();
+            if (!string.IsNullOrWhiteSpace(_controller.LastBlocked) && _controller.LastBlocked != _announcedBlock)
+            {
+                _announcedBlock = _controller.LastBlocked;
+                LastBlockedText.Text = _announcedBlock switch
+                {
+                    "An inappropriate site" => "Focus blocked an inappropriate site.",
+                    "Content filter paused" => "Focus could not filter sites, so browsing was left open.",
+                    "Family DNS is unreachable" => "Cloudflare for Families could not be reached. Lookups are using regular Cloudflare.",
+                    _ => "Last closed: " + _announcedBlock,
+                };
+                _tray.NotifyBlocked(_announcedBlock);
+            }
 
             var reveal = state.RevealEndsAt is { } ends
                 ? Math.Max(1, (int)Math.Ceiling((ends - DateTimeOffset.UtcNow).TotalSeconds))
@@ -149,6 +179,13 @@ public partial class MainWindow : Window
             }
 
             NoteText.Text = string.Join(Environment.NewLine, notes);
+            VersionText.Text = string.IsNullOrWhiteSpace(_controller.VersionLabel) ? "" : "Version " + _controller.VersionLabel;
+            UpdateText.Text = _controller.LastUpdate ?? "";
+            if (!string.IsNullOrWhiteSpace(_controller.LastUpdate) && _controller.LastUpdate != _announcedUpdate)
+            {
+                _announcedUpdate = _controller.LastUpdate;
+                _tray.NotifyUpdate(_controller.LastUpdate);
+            }
             if (reveal > 0)
             {
                 _countdown.ShowSeconds(reveal, _controller.ForegroundHwnd);
@@ -248,6 +285,176 @@ public partial class MainWindow : Window
         _note = null;
     }
 
+    private void InstallBlocking_Click(object sender, RoutedEventArgs e)
+    {
+        _note = "Approve the Windows question to turn on app blocking.";
+        Refresh();
+        _controller.BeginInstallBlocking();
+    }
+
+    private void AddExtraSite_Click(object sender, RoutedEventArgs e)
+    {
+        Run(() => _controller.TryAddSite(ExtraSiteBox.Text, AppCategory.Blocked, out var error) ? null : error);
+        if (string.IsNullOrWhiteSpace(_note))
+        {
+            ExtraSiteBox.Clear();
+        }
+    }
+
+    private void RemoveExtraSite_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExtraBlockList.SelectedItem is ListBoxItem item && item.Tag is string domain)
+        {
+            _controller.RemoveSite(domain);
+            _note = null;
+        }
+    }
+
+    private void RebuildUnlocks()
+    {
+        UnlockPanel.Children.Clear();
+        var unlocks = _controller.Unlocks;
+        UnlockEmpty.Visibility = unlocks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var unlock in unlocks)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var cancel = new Button
+            {
+                Content = unlock.Ready ? "Lock again" : "Cancel",
+                Padding = new Thickness(12, 4, 12, 4),
+                Tag = unlock.Id,
+            };
+            cancel.Click += CancelUnlock_Click;
+            DockPanel.SetDock(cancel, Dock.Right);
+            row.Children.Add(cancel);
+            var text = unlock.Summary + " — " + FocusApp.Core.Unlock.Loosening.FormatRemaining(unlock.RemainingSeconds);
+            if (unlock.NeedsTimeCheck)
+            {
+                text += ". Focus is still checking the time on the internet.";
+            }
+
+            row.Children.Add(new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0),
+            });
+            UnlockPanel.Children.Add(row);
+        }
+    }
+
+    private void CancelUnlock_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+        {
+            _controller.CancelUnlock(id);
+        }
+    }
+
+    private void GrayscaleOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmWait("Turn grayscale off"))
+        {
+            return;
+        }
+
+        _controller.RequestGrayscaleOff();
+        _note = "Grayscale stays on. It turns off in 24 hours unless you cancel.";
+        Refresh();
+    }
+
+    private void BlockingOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmWait("Turn app blocking off"))
+        {
+            return;
+        }
+
+        _controller.RequestBlockingOff();
+        _note = "App blocking stays on. It turns off in 24 hours unless you cancel.";
+        Refresh();
+    }
+
+    private void Uninstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmWait("Uninstall Focus"))
+        {
+            return;
+        }
+
+        _controller.RequestUninstall();
+        _note = "Uninstall stays locked. It unlocks in 24 hours unless you cancel. You then have about an hour to remove Focus.";
+        Refresh();
+    }
+
+    private static bool ConfirmWait(string action)
+    {
+        var answer = MessageBox.Show(
+            action + " waits 24 hours. Focus stays as it is until then. You can cancel the wait in this window. The 24 hours count while Focus is running, including while the laptop is asleep. Shutting the PC down pauses the wait. Changing the clock does not make it finish sooner.",
+            "Focus",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Information);
+        return answer == MessageBoxResult.OK;
+    }
+
+    private void FamilyDns_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_refreshing)
+        {
+            return;
+        }
+
+        var turningOff = FamilyDnsBox.IsChecked != true;
+        _controller.SetFamilyDns(!turningOff);
+        if (turningOff)
+        {
+            _note = "Cloudflare for Families stays on. Turning it off waits 24 hours unless you cancel.";
+            Refresh();
+        }
+    }
+
+    private void PickRunning_Click(object sender, RoutedEventArgs e)
+    {
+        var choice = ProgramChoice.PickRunning(this);
+        if (choice is null)
+        {
+            return;
+        }
+
+        Run(() => _controller.TryAddProgram(choice.Value.Path, choice.Value.Category, out var error) ? null : error);
+    }
+
+    private void BrowseExe_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Programs (*.exe)|*.exe",
+            Title = "Choose a program",
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var category = ProgramChoice.PickCategory(this, Path.GetFileName(dialog.FileName));
+        if (category is null)
+        {
+            return;
+        }
+
+        Run(() => _controller.TryAddProgram(dialog.FileName, category.Value, out var error) ? null : error);
+    }
+
+    private void RemoveBlocked_Click(object sender, RoutedEventArgs e)
+    {
+        if (BlockList.SelectedItem is ListBoxItem item && item.Tag is string key)
+        {
+            _controller.RemoveApp(key);
+            _note = null;
+        }
+    }
+
     private void Chord_Click(object sender, RoutedEventArgs e)
     {
         _note = "Hold the two keys you want, such as Right Ctrl and Right Shift.";
@@ -310,7 +517,7 @@ public partial class MainWindow : Window
 
     private IEnumerable<(string Label, string Key)> OtherRules()
     {
-        foreach (var rule in _controller.Policy.Apps.Where(rule => rule.Category != AppCategory.FullColor))
+        foreach (var rule in _controller.Policy.Apps.Where(rule => rule.Category == AppCategory.Grayscale))
         {
             yield return ($"{CategoryWord(rule.Category)} app · {Label(rule)}", rule.Key);
         }
@@ -371,8 +578,15 @@ public partial class MainWindow : Window
         _ => "Magnification",
     };
 
-    private static string Label(AppRule rule) =>
-        rule.Key.StartsWith("exe:", StringComparison.OrdinalIgnoreCase) ? rule.Key[4..] : rule.Key;
+    private static string Label(AppRule rule)
+    {
+        if (!string.IsNullOrWhiteSpace(rule.DisplayName))
+        {
+            return rule.DisplayName;
+        }
+
+        return rule.Key.StartsWith("exe:", StringComparison.OrdinalIgnoreCase) ? rule.Key[4..] : rule.Key;
+    }
 
     private static string CategoryWord(AppCategory category) => category switch
     {
