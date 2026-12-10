@@ -126,8 +126,10 @@
             </Expander>
 
             <TextBlock x:Name="NoteText" Margin="0,16,0,0" TextWrapping="Wrap" Foreground="#8A3B2A" />
-            <TextBlock Margin="0,12,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
-                       Text="Closing this window leaves Focus running. There is no Quit. If Focus is ended, the background service starts it again within a couple of seconds." />
+            <TextBlock x:Name="UpdateText" Margin="0,12,0,0" TextWrapping="Wrap" />
+            <TextBlock x:Name="VersionText" Margin="0,8,0,0" Foreground="#5E5A53" />
+            <TextBlock Margin="0,8,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
+                       Text="Closing this window leaves Focus running. There is no Quit. If Focus is ended, the background service starts it again within a couple of seconds. Focus downloads its own updates. You do not need to fetch a new copy." />
         </StackPanel>
     </ScrollViewer>
 </Window>

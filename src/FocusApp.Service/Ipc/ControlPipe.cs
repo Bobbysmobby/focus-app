@@ -51,6 +51,15 @@ internal sealed class ControlPipe : IDisposable
 
     public void Start() => _accept = Task.Run(AcceptLoop);
 
+    public void PublishNotice(string text)
+    {
+        Broadcast(JsonSerializer.Serialize(new FocusMessage
+        {
+            Type = "notice",
+            DisplayName = text,
+        }, PolicyJson.Options));
+    }
+
     public void PublishBlocked(string displayName, string reason)
     {
         Broadcast(JsonSerializer.Serialize(new FocusMessage

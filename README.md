@@ -14,6 +14,8 @@ It is for one person, on Windows 10 or Windows 11. The download is not signed, s
 
 After a restart, sign in. Gray, app blocking, and site filtering should already be on, without you opening Focus.
 
+Once this version is on the main branch, later copies arrive by themselves. Focus checks GitHub every few hours, and when you turn the PC on. It only installs a newer setup from this project's releases, and only after the checksum matches. If GitHub cannot be reached, or the file does not match, the copy you have keeps running. Your lists and any 24-hour wait are kept. An update is not a way to turn Focus off. The window shows the version, and a notification says when an update finished. Updates do not start from a pull request. They start after the change is merged to main.
+
 Uninstall is locked. Settings may not show an Uninstall button. To remove Focus, open the Focus window, choose **Uninstall Focus**, wait 24 hours, then remove it from Settings during the following hour. You can cancel the wait.
 
 Closing the window does not turn Focus off. There is no Quit. If Focus is ended, the background service starts it again within a couple of seconds and puts the gray back. The service starts when Windows starts, before anyone signs in, and it starts Focus in each signed-in session (including unlock and a remote sign-in). A sign-in shortcut is only a backup.

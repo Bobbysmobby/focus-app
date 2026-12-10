@@ -21,6 +21,7 @@ internal sealed class AgentSupervisor : IDisposable
     private readonly string _exe;
     private IntPtr _window;
     private volatile bool _stopped;
+    private volatile bool _paused;
     private static AgentSupervisor? _current;
     private static readonly WndProc Proc = OnMessage;
 
@@ -51,6 +52,22 @@ internal sealed class AgentSupervisor : IDisposable
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         _ = Task.Run(Sweep);
+    }
+
+    public void PauseLaunches() => _paused = true;
+
+    public void ResumeLaunches()
+    {
+        if (_stopped)
+        {
+            return;
+        }
+
+        _paused = false;
+        foreach (var session in EnumerateInteractive())
+        {
+            Ensure(session);
+        }
     }
 
     public void Dispose()
@@ -89,7 +106,7 @@ internal sealed class AgentSupervisor : IDisposable
         int target;
         lock (_gate)
         {
-            if (_stopped || _loggedOff.Contains(sessionId))
+            if (_stopped || _paused || _loggedOff.Contains(sessionId))
             {
                 return;
             }
@@ -136,7 +153,7 @@ internal sealed class AgentSupervisor : IDisposable
     {
         lock (_gate)
         {
-            if (_stopped || _loggedOff.Contains(sessionId))
+            if (_stopped || _paused || _loggedOff.Contains(sessionId))
             {
                 return;
             }

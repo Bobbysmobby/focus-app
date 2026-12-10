@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private bool _refreshing;
     private string? _note;
     private string? _announcedBlock;
+    private string? _announcedUpdate;
 
     private void TrySetIcon()
     {
@@ -178,6 +179,13 @@ public partial class MainWindow : Window
             }
 
             NoteText.Text = string.Join(Environment.NewLine, notes);
+            VersionText.Text = string.IsNullOrWhiteSpace(_controller.VersionLabel) ? "" : "Version " + _controller.VersionLabel;
+            UpdateText.Text = _controller.LastUpdate ?? "";
+            if (!string.IsNullOrWhiteSpace(_controller.LastUpdate) && _controller.LastUpdate != _announcedUpdate)
+            {
+                _announcedUpdate = _controller.LastUpdate;
+                _tray.NotifyUpdate(_controller.LastUpdate);
+            }
             if (reveal > 0)
             {
                 _countdown.ShowSeconds(reveal, _controller.ForegroundHwnd);

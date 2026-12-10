@@ -1,7 +1,9 @@
 ; One Setup.exe. Files land in Program Files\Focus. Joel only double-clicks Setup.
 
 #define MyAppName "Focus"
-#define MyAppVersion "0.4.0"
+#ifndef MyAppVersion
+#define MyAppVersion "0.5.0"
+#endif
 #define MyAppExeName "Focus.exe"
 
 [Setup]
@@ -22,7 +24,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\assets\focus.ico
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 AppMutex=Local\Focus.Agent
 
@@ -50,6 +52,72 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-service"; StatusMsg: "
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-service"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFocusService"
 
 [Code]
+function VersionPart(const Text: String; Index: Integer): Integer;
+var
+  Rest, Part: String;
+  Dot, I: Integer;
+begin
+  Rest := Text;
+  Result := 0;
+  for I := 0 to Index do
+  begin
+    Dot := Pos('.', Rest);
+    if Dot = 0 then
+    begin
+      Part := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Part := Copy(Rest, 1, Dot - 1);
+      Rest := Copy(Rest, Dot + 1, MaxInt);
+    end;
+    if I = Index then
+      Result := StrToIntDef(Part, 0);
+    if Rest = '' then
+      Exit;
+  end;
+end;
+
+function CompareVersions(const Left, Right: String): Integer;
+var
+  I, A, B: Integer;
+begin
+  Result := 0;
+  for I := 0 to 3 do
+  begin
+    A := VersionPart(Left, I);
+    B := VersionPart(Right, I);
+    if A > B then
+    begin
+      Result := 1;
+      Exit;
+    end;
+    if A < B then
+    begin
+      Result := -1;
+      Exit;
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Installed: String;
+begin
+  { Setup only replaces Focus with a newer copy. It does not uninstall, and it does not clear the 24-hour lock. }
+  Result := True;
+  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F4E2A91-6C3D-4B7E-9A15-2D8F0C6B4E71}_is1', 'DisplayVersion', Installed) then
+  begin
+    if CompareVersions(Installed, '{#MyAppVersion}') >= 0 then
+    begin
+      if not WizardSilent then
+        MsgBox('Focus ' + Installed + ' is already installed. Setup will not replace it with this copy.', mbInformation, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;

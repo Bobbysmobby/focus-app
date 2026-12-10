@@ -15,17 +15,24 @@ internal sealed class BlockingClient : IDisposable
     private readonly Action _onConnection;
     private readonly Action<PolicyDocument, IReadOnlyList<UnlockStatus>> _onPolicy;
     private readonly Action<string> _onBlocked;
+    private readonly Action<string>? _onNotice;
     private readonly object _write = new();
     private CancellationTokenSource? _cancel;
     private NamedPipeClientStream? _pipe;
     private int _connected;
 
-    public BlockingClient(Dispatcher dispatcher, Action onConnection, Action<PolicyDocument, IReadOnlyList<UnlockStatus>> onPolicy, Action<string> onBlocked)
+    public BlockingClient(
+        Dispatcher dispatcher,
+        Action onConnection,
+        Action<PolicyDocument, IReadOnlyList<UnlockStatus>> onPolicy,
+        Action<string> onBlocked,
+        Action<string>? onNotice = null)
     {
         _dispatcher = dispatcher;
         _onConnection = onConnection;
         _onPolicy = onPolicy;
         _onBlocked = onBlocked;
+        _onNotice = onNotice;
     }
 
     public bool IsConnected => Volatile.Read(ref _connected) == 1;
@@ -161,6 +168,11 @@ internal sealed class BlockingClient : IDisposable
             var policy = message.Policy;
             var unlocks = message.Unlocks ?? [];
             _ = _dispatcher.BeginInvoke(() => _onPolicy(policy, unlocks));
+        }
+        else if (message.Type == "notice" && !string.IsNullOrWhiteSpace(message.DisplayName))
+        {
+            var text = message.DisplayName;
+            _ = _dispatcher.BeginInvoke(() => _onNotice?.Invoke(text));
         }
         else if (message.Type == "blocked" && !string.IsNullOrWhiteSpace(message.DisplayName))
         {

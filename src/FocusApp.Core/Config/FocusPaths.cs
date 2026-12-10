@@ -33,4 +33,8 @@ public static class FocusPaths
     public static string UnlockFile => Path.Combine(ServiceDataDirectory, "unlock.json");
 
     public static string HostsSnapshotFile => Path.Combine(ServiceDataDirectory, "hosts.snapshot");
+
+    public static string UpdateDirectory => Path.Combine(ServiceDataDirectory, "updates");
+
+    public static string UpdateNoticeFile => Path.Combine(ServiceDataDirectory, "update-notice.txt");
 }

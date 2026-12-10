@@ -54,7 +54,7 @@ internal sealed class AgentController : IDisposable
         _safety.Tick += (_, _) => SafetyNet();
         _countdown = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _countdown.Tick += (_, _) => OnCountdownTick();
-        _blocking = new BlockingClient(dispatcher, () => Changed?.Invoke(), OnRemotePolicy, OnAppBlocked);
+        _blocking = new BlockingClient(dispatcher, () => Changed?.Invoke(), OnRemotePolicy, OnAppBlocked, OnUpdateNotice);
     }
 
     public event Action? Changed;
@@ -83,6 +83,10 @@ internal sealed class AgentController : IDisposable
     public bool BlockingOn => _blocking.IsConnected;
 
     public string? LastBlocked { get; private set; }
+
+    public string? LastUpdate { get; private set; }
+
+    public string VersionLabel { get; } = FormatVersion();
 
     public void Start()
     {
@@ -403,6 +407,28 @@ internal sealed class AgentController : IDisposable
         {
             _applyingRemote = false;
         }
+    }
+
+    private void OnUpdateNotice(string text)
+    {
+        LastUpdate = text;
+        Changed?.Invoke();
+    }
+
+    private static string FormatVersion()
+    {
+        var info = (System.Reflection.Assembly.GetExecutingAssembly()
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .FirstOrDefault() as System.Reflection.AssemblyInformationalVersionAttribute)
+            ?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info))
+        {
+            var plus = info.IndexOf('+', StringComparison.Ordinal);
+            return plus > 0 ? info[..plus] : info;
+        }
+
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        return version is null ? "" : version.ToString(3);
     }
 
     private void OnAppBlocked(string name)

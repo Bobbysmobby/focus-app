@@ -10,6 +10,8 @@ Install with Focus-Setup.exe. You do not start Focus yourself, and you do not un
 
 After a restart, sign in. Focus should already be gray and blocking, without you opening it.
 
+After this copy is installed from the main release, later versions download themselves. You do not fetch them from GitHub. If the download fails, the copy you have stays.
+
 If you used an older unzipped copy (a folder you downloaded and opened Focus.exe from):
 - Setup replaces the "start when I sign in" entry, so the old folder will not start anymore.
 - After Setup finishes, delete that old folder. You do not need it.

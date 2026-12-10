@@ -15,7 +15,7 @@ internal sealed class TrayIcon : IDisposable
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => open());
         menu.Items.Add("Locked", null, (_, _) => MessageBox.Show(
-            "Changes that loosen Focus require a 24-hour wait (coming soon).",
+            "Changes that loosen Focus wait 24 hours. You can cancel the wait in the window.",
             "Focus",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information));
@@ -38,6 +38,16 @@ internal sealed class TrayIcon : IDisposable
     public void Balloon()
     {
         _icon.ShowBalloonTip(4000, "Focus", "Focus is on. Click this icon to open the window.", ToolTipIcon.Info);
+    }
+
+    public void NotifyUpdate(string text)
+    {
+        if (text.Length > 180)
+        {
+            text = text[..180];
+        }
+
+        _icon.ShowBalloonTip(6000, "Focus", text, ToolTipIcon.Info);
     }
 
     public void NotifyBlocked(string name)

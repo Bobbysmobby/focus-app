@@ -8,6 +8,7 @@ using FocusApp.Service.Ipc;
 using FocusApp.Service.Native;
 using FocusApp.Service.Session;
 using FocusApp.Service.Unlock;
+using FocusApp.Service.Update;
 using Microsoft.Extensions.Hosting;
 
 namespace FocusApp.Service;
@@ -20,6 +21,7 @@ public sealed class FocusServiceWorker : BackgroundService
     private FilterHost? _filter;
     private AgentSupervisor? _agents;
     private UnlockHost? _unlock;
+    private SelfUpdate? _updates;
     private readonly PolicyStore _store = new(FocusPaths.ServicePolicyFile);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -49,6 +51,8 @@ public sealed class FocusServiceWorker : BackgroundService
         _filter.Start(policy);
         _agents = new AgentSupervisor();
         _agents.Start();
+        _updates = new SelfUpdate(_pipe, _agents);
+        _updates.Start();
 
         try
         {
@@ -59,6 +63,7 @@ public sealed class FocusServiceWorker : BackgroundService
         }
         finally
         {
+            _updates?.Dispose();
             _unlock?.Dispose();
             _agents?.Dispose();
             _filter?.Dispose();
