@@ -29,4 +29,8 @@ public static class FocusPaths
     public static string ListCacheFile => Path.Combine(ServiceDataDirectory, "lists", "cache.txt");
 
     public static string DnsBackupFile => Path.Combine(ServiceDataDirectory, "dns-backup.json");
+
+    public static string UnlockFile => Path.Combine(ServiceDataDirectory, "unlock.json");
+
+    public static string HostsSnapshotFile => Path.Combine(ServiceDataDirectory, "hosts.snapshot");
 }

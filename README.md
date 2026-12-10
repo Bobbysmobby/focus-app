@@ -14,7 +14,7 @@ It is for one person, on Windows 10 or Windows 11. The download is not signed, s
 
 After a restart, sign in. Gray, app blocking, and site filtering should already be on, without you opening Focus.
 
-To remove it, open Windows Settings, Apps, Focus, Uninstall. That is still immediate. A later version will make uninstall wait 24 hours.
+Uninstall is locked. Settings may not show an Uninstall button. To remove Focus, open the Focus window, choose **Uninstall Focus**, wait 24 hours, then remove it from Settings during the following hour. You can cancel the wait.
 
 Closing the window does not turn Focus off. There is no Quit. If Focus is ended, the background service starts it again within a couple of seconds and puts the gray back. The service starts when Windows starts, before anyone signs in, and it starts Focus in each signed-in session (including unlock and a remote sign-in). A sign-in shortcut is only a backup.
 
@@ -32,15 +32,15 @@ Closing the window does not turn Focus off. There is no Quit. If Focus is ended,
 - Known VPN programs (NordVPN, ExpressVPN, Proton, Mullvad, WireGuard, OpenVPN, and similar) are closed. A VPN that only looks like ordinary web traffic cannot be spotted this way.
 - A local DNS filter blocks adult, gambling, dating, and pirate sites for every app, not only Chrome. Lists are downloaded in the background and kept on the PC. If a download fails, the last saved list stays. Safe search still applies.
 - **Search is locked.** Google (including country sites such as google.co.uk and google.com.sg), Bing, and DuckDuckGo are forced into strict safe mode, including image and video search. YouTube search uses strict Restricted Mode, so a normal video still plays. Yahoo search, Ecosia, Brave Search, Qwant, Startpage, Yandex, and Baidu search are blocked because they cannot be locked the same way. Gmail, Google Docs, Drive, Maps, and the YouTube video servers are left alone.
-- **Cloudflare for Families is on by default.** Domain names that Focus allows are sent to Cloudflare (1.1.1.3, then 1.0.0.3). You can turn this off in the window. It is not behind the 24-hour wait. The lists on this PC still apply when it is off, and lookups then use regular Cloudflare (1.1.1.1). If the family servers cannot be reached, Focus tries regular Cloudflare and tells you once. Focus does not send the address to any other category service.
+- **Cloudflare for Families is on by default.** Domain names that Focus allows are sent to Cloudflare (1.1.1.3, then 1.0.0.3). Turning it off waits 24 hours. Turning it on is immediate. The lists on this PC still apply when it is off, and lookups then use regular Cloudflare (1.1.1.1). If the family servers cannot be reached, Focus tries regular Cloudflare and tells you once. Focus does not send the address to any other category service.
 - An on-device check looks at the site name and the window title. Nothing from that check is saved or sent. It is cautious: “sex education”, “breast cancer”, “sexual reproduction”, and place names such as Essex stay available. A clear adult brand is blocked on its own.
 - You can add extra sites to block. You are not asked for a YouTube channel list.
 - Each block shows one notification, at most every 30 seconds. The text does not include the site, so the notification history is not a browsing log. The site simply does not load.
 - Chrome and Edge are told, by a Windows policy, to turn off DNS-over-HTTPS, turn off Incognito and Guest, force Google SafeSearch, and force YouTube Restricted Mode (strict). These policies work on a normal Windows 11 Pro PC with no work or school account. Firefox is best-effort.
 - **Right Ctrl + Right Shift** shows colour for 15 seconds. You can use it as often as you like. Pressing the keys again during those 15 seconds does not add time.
 - If the colour filter is switched off in Settings, or with Windows+Ctrl+C, Focus turns it back on and turns that hotkey off.
-- The background service restarts if it fails. A standard user account cannot stop it. An administrator still can, in this version.
-- Changes that loosen Focus (turning gray off, turning blocking off, quitting) are locked. The window says a 24-hour wait is coming. That wait is not built yet.
+- The background service restarts if it fails. A standard user account cannot stop it. An administrator still can.
+- Anything that loosens Focus waits 24 hours, with a countdown in the window. You can cancel during the wait. Blocking a new app or site is immediate. The wait uses a clock that does not follow the Windows clock, plus a time check on the internet. Changing the clock does not make it finish sooner. The 24 hours count while Focus is running, including while the laptop is asleep. A full shutdown pauses the wait. Turning grayscale off, turning app blocking off, allowing an app or site in colour, unblocking something, turning off Cloudflare for Families, and uninstalling all use this wait.
 
 Your lists are stored in `%AppData%\Focus\policy.json`. The service keeps its own copy in `%ProgramData%\Focus\policy.json`. Downloaded site lists are cached in `%ProgramData%\Focus\lists`. A short log, with no web addresses, is in `%LocalAppData%\Focus\logs\agent.log` and `%ProgramData%\Focus\logs\service.log`.
 
@@ -68,6 +68,11 @@ This project is built and unit-tested without a Windows desktop, so the screen, 
 - [ ] Copy a blocked program, rename the copy, and start it. It should still close.
 - [ ] There is no Quit on the tray icon. End Focus.exe in Task Manager. It should come back within a couple of seconds, and the screen should go gray again.
 - [ ] Press Right Ctrl and Right Shift. Colour for about 15 seconds. Press them again during the 15 seconds: the countdown should not jump back up.
+- [ ] Choose **Turn off grayscale**. The screen stays gray, and the window shows a countdown of about 24 hours. Cancel it. The countdown goes away.
+- [ ] Put an app on the colour list. It should not turn colour yet. A 24-hour row appears. Block a different app. That one should close immediately.
+- [ ] Turn off **Cloudflare for Families**. It should stay on, with a countdown. Turn it back on if a row is waiting by cancelling that row.
+- [ ] Open Settings, Apps, Focus. There should be no Uninstall button, or uninstall should refuse and tell you to wait.
+- [ ] Set the Windows clock forward a day. The countdown should not jump to zero. Set it back. Focus should still be on.
 
 ## What this version does not do
 
@@ -76,7 +81,8 @@ This project is built and unit-tested without a Windows desktop, so the screen, 
 - Firefox policies are best-effort.
 - Full-screen video, HDR, and games can only be judged on the real PC.
 - If the Magnification gray method is the one in use, ending Focus.exe drops the gray until the service starts Focus again (about a second). Color Filters stays gray across that gap.
-- The 24-hour delayed unlock, uninstall protection, file locks, and clock protection are the next stage. Uninstall is still immediate.
+- An administrator can still stop the service, take ownership of the Focus folders, and delete them. A standard user cannot. Safe Mode, another admin account, or booting from USB also gets around this. The locks stop casual edits and a normal uninstall. They are not a guarantee against the person who owns the PC.
+- The hosts file is put back if it is edited while Focus is running. DNS and the browser policies are put back if they are changed. If the site filter itself breaks, browsing is left open.
 - The one-hour colour button (2 uses a day) is not in this version. The 15-second reveal is.
 
 ## If the screen is stuck gray

@@ -59,6 +59,9 @@ public partial class MainWindow : Window
         OtherKindBox.Items.Add("App");
         OtherKindBox.Items.Add("Site");
         OtherKindBox.SelectedIndex = 0;
+        var unlockTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        unlockTimer.Tick += (_, _) => _controller.TickUnlockDisplay();
+        unlockTimer.Start();
         ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) =>
         {
             _showEvent.Reset();
@@ -136,6 +139,7 @@ public partial class MainWindow : Window
             InstallBlockingButton.Visibility = blockingOn ? Visibility.Collapsed : Visibility.Visible;
             Fill(ExtraBlockList, _controller.Policy.Sites.Where(rule => rule.Category == AppCategory.Blocked).Select(rule => (rule.Domain, rule.Domain)));
             FamilyDnsBox.IsChecked = _controller.Policy.UseFamilyDns;
+            RebuildUnlocks();
             if (!string.IsNullOrWhiteSpace(_controller.LastBlocked) && _controller.LastBlocked != _announcedBlock)
             {
                 _announcedBlock = _controller.LastBlocked;
@@ -298,6 +302,94 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RebuildUnlocks()
+    {
+        UnlockPanel.Children.Clear();
+        var unlocks = _controller.Unlocks;
+        UnlockEmpty.Visibility = unlocks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var unlock in unlocks)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var cancel = new Button
+            {
+                Content = unlock.Ready ? "Lock again" : "Cancel",
+                Padding = new Thickness(12, 4, 12, 4),
+                Tag = unlock.Id,
+            };
+            cancel.Click += CancelUnlock_Click;
+            DockPanel.SetDock(cancel, Dock.Right);
+            row.Children.Add(cancel);
+            var text = unlock.Summary + " — " + FocusApp.Core.Unlock.Loosening.FormatRemaining(unlock.RemainingSeconds);
+            if (unlock.NeedsTimeCheck)
+            {
+                text += ". Focus is still checking the time on the internet.";
+            }
+
+            row.Children.Add(new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0),
+            });
+            UnlockPanel.Children.Add(row);
+        }
+    }
+
+    private void CancelUnlock_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id })
+        {
+            _controller.CancelUnlock(id);
+        }
+    }
+
+    private void GrayscaleOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmWait("Turn grayscale off"))
+        {
+            return;
+        }
+
+        _controller.RequestGrayscaleOff();
+        _note = "Grayscale stays on. It turns off in 24 hours unless you cancel.";
+        Refresh();
+    }
+
+    private void BlockingOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmWait("Turn app blocking off"))
+        {
+            return;
+        }
+
+        _controller.RequestBlockingOff();
+        _note = "App blocking stays on. It turns off in 24 hours unless you cancel.";
+        Refresh();
+    }
+
+    private void Uninstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmWait("Uninstall Focus"))
+        {
+            return;
+        }
+
+        _controller.RequestUninstall();
+        _note = "Uninstall stays locked. It unlocks in 24 hours unless you cancel. You then have about an hour to remove Focus.";
+        Refresh();
+    }
+
+    private static bool ConfirmWait(string action)
+    {
+        var answer = MessageBox.Show(
+            action + " waits 24 hours. Focus stays as it is until then. You can cancel the wait in this window. The 24 hours count while Focus is running, including while the laptop is asleep. Shutting the PC down pauses the wait. Changing the clock does not make it finish sooner.",
+            "Focus",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Information);
+        return answer == MessageBoxResult.OK;
+    }
+
     private void FamilyDns_Changed(object sender, RoutedEventArgs e)
     {
         if (_refreshing)
@@ -305,7 +397,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        _controller.SetFamilyDns(FamilyDnsBox.IsChecked == true);
+        var turningOff = FamilyDnsBox.IsChecked != true;
+        _controller.SetFamilyDns(!turningOff);
+        if (turningOff)
+        {
+            _note = "Cloudflare for Families stays on. Turning it off waits 24 hours unless you cancel.";
+            Refresh();
+        }
     }
 
     private void PickRunning_Click(object sender, RoutedEventArgs e)

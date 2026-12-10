@@ -22,9 +22,15 @@ public sealed class PolicyDocument
 
     /// <summary>
     /// When this is on, domain lookups that Focus allows are sent to Cloudflare for Families.
-    /// The lists on this PC still apply either way. Turning it off is not behind the 24-hour wait.
+    /// Turning it off waits 24 hours. Turning it on is immediate.
     /// </summary>
     public bool UseFamilyDns { get; set; } = true;
+
+    /// <summary>Turning this off waits 24 hours. The screen stays gray until the wait finishes.</summary>
+    public bool GrayscaleEnabled { get; set; } = true;
+
+    /// <summary>Turning this off waits 24 hours. Closing blocked apps stays on until the wait finishes.</summary>
+    public bool BlockingEnabled { get; set; } = true;
 
     /// <summary>
     /// Set once the service has accepted the agent's lists, so an empty block list
@@ -48,6 +54,8 @@ public sealed class PolicyDocument
             Chord = source.Chord is { IsValid: true } chord ? chord : new ChordKeys(),
             StartWithWindows = source.StartWithWindows,
             UseFamilyDns = source.UseFamilyDns,
+            GrayscaleEnabled = source.GrayscaleEnabled,
+            BlockingEnabled = source.BlockingEnabled,
             ImportedFromAgent = source.ImportedFromAgent,
         };
 

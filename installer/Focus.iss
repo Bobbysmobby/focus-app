@@ -1,7 +1,7 @@
 ; One Setup.exe. Files land in Program Files\Focus. Joel only double-clicks Setup.
 
 #define MyAppName "Focus"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0"
 #define MyAppExeName "Focus.exe"
 
 [Setup]
@@ -54,7 +54,31 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  { The previous build's service may still have Focus.exe or FocusService.exe open. }
+  { The previous build's service may still have Focus.exe open. }
   Exec('sc.exe', 'stop Focus', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+  if not Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--uninstall-check', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    MsgBox('Focus could not check the uninstall lock, so uninstall stays off.', mbError, MB_OK);
+    exit;
+  end;
+  if ResultCode <> 0 then
+  begin
+    MsgBox('Uninstall is locked. Open Focus, choose Uninstall Focus, and wait 24 hours. You can cancel the wait. After it finishes you have about an hour to remove Focus.', mbError, MB_OK);
+    exit;
+  end;
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RegWriteDWordValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F4E2A91-6C3D-4B7E-9A15-2D8F0C6B4E71}_is1', 'NoRemove', 1);
 end;

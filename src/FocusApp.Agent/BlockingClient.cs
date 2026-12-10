@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows.Threading;
 using FocusApp.Core.Ipc;
 using FocusApp.Core.Policy;
+using FocusApp.Core.Unlock;
 
 namespace FocusApp.Agent;
 
@@ -12,14 +13,14 @@ internal sealed class BlockingClient : IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly Action _onConnection;
-    private readonly Action<PolicyDocument> _onPolicy;
+    private readonly Action<PolicyDocument, IReadOnlyList<UnlockStatus>> _onPolicy;
     private readonly Action<string> _onBlocked;
     private readonly object _write = new();
     private CancellationTokenSource? _cancel;
     private NamedPipeClientStream? _pipe;
     private int _connected;
 
-    public BlockingClient(Dispatcher dispatcher, Action onConnection, Action<PolicyDocument> onPolicy, Action<string> onBlocked)
+    public BlockingClient(Dispatcher dispatcher, Action onConnection, Action<PolicyDocument, IReadOnlyList<UnlockStatus>> onPolicy, Action<string> onBlocked)
     {
         _dispatcher = dispatcher;
         _onConnection = onConnection;
@@ -45,6 +46,10 @@ internal sealed class BlockingClient : IDisposable
 
         Send(new FocusMessage { Type = "blockDomain", Domain = name });
     }
+
+    public void RequestUninstall() => Send(new FocusMessage { Type = "requestUninstall" });
+
+    public void CancelUnlock(string id) => Send(new FocusMessage { Type = "cancelUnlock", UnlockId = id });
 
     public void SendPolicy(PolicyDocument policy)
     {
@@ -154,7 +159,8 @@ internal sealed class BlockingClient : IDisposable
         if ((message.Type is "policy" or "policyAccepted") && message.Policy is not null)
         {
             var policy = message.Policy;
-            _ = _dispatcher.BeginInvoke(() => _onPolicy(policy));
+            var unlocks = message.Unlocks ?? [];
+            _ = _dispatcher.BeginInvoke(() => _onPolicy(policy, unlocks));
         }
         else if (message.Type == "blocked" && !string.IsNullOrWhiteSpace(message.DisplayName))
         {

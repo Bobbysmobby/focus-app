@@ -6,41 +6,63 @@ using System.Text;
 using System.Text.Json;
 using FocusApp.Core.Ipc;
 using FocusApp.Core.Policy;
+using FocusApp.Core.Unlock;
 
 namespace FocusApp.Service.Ipc;
 
 internal sealed class ControlPipe : IDisposable
 {
     private readonly Func<PolicyDocument> _getPolicy;
-    private readonly Action<PolicyDocument> _setPolicy;
+    private readonly Func<PolicyDocument, PolicyDocument> _setPolicy;
     private readonly Func<IReadOnlyList<RunningAppInfo>> _listProcesses;
     private readonly Action<string>? _blockDomain;
+    private readonly Func<IReadOnlyList<UnlockStatus>>? _unlocks;
+    private readonly Action<string>? _cancelUnlock;
+    private readonly Action? _requestUninstall;
+    private readonly Func<bool>? _uninstallAllowed;
     private readonly CancellationTokenSource _cancel = new();
     private readonly List<Client> _clients = [];
     private Task? _accept;
 
     public ControlPipe(
         Func<PolicyDocument> getPolicy,
-        Action<PolicyDocument> setPolicy,
+        Func<PolicyDocument, PolicyDocument> setPolicy,
         Func<IReadOnlyList<RunningAppInfo>> listProcesses,
-        Action<string>? blockDomain = null)
+        Action<string>? blockDomain = null,
+        Func<IReadOnlyList<UnlockStatus>>? unlocks = null,
+        Action<string>? cancelUnlock = null,
+        Action? requestUninstall = null,
+        Func<bool>? uninstallAllowed = null)
     {
         _getPolicy = getPolicy;
         _setPolicy = setPolicy;
         _listProcesses = listProcesses;
         _blockDomain = blockDomain;
+        _unlocks = unlocks;
+        _cancelUnlock = cancelUnlock;
+        _requestUninstall = requestUninstall;
+        _uninstallAllowed = uninstallAllowed;
+    }
+
+    public void PublishState()
+    {
+        Broadcast(StateJson("policy", _getPolicy()));
     }
 
     public void Start() => _accept = Task.Run(AcceptLoop);
 
     public void PublishBlocked(string displayName, string reason)
     {
-        var json = JsonSerializer.Serialize(new FocusMessage
+        Broadcast(JsonSerializer.Serialize(new FocusMessage
         {
             Type = "blocked",
             DisplayName = displayName,
             Reason = reason,
-        }, PolicyJson.Options);
+        }, PolicyJson.Options));
+    }
+
+    private void Broadcast(string json)
+    {
         List<Client> clients;
         lock (_clients)
         {
@@ -137,13 +159,26 @@ internal sealed class ControlPipe : IDisposable
                 {
                     case "hello":
                     case "getPolicy":
-                        client.Send(PolicyJsonOf("policy", _getPolicy()));
+                        client.Send(StateJson("policy", _getPolicy()));
                         break;
                     case "setPolicy" when message.Policy is not null:
-                        var saved = PolicyDocument.Normalize(message.Policy);
-                        saved.ImportedFromAgent = true;
-                        _setPolicy(saved);
-                        client.Send(PolicyJsonOf("policyAccepted", saved));
+                        var saved = _setPolicy(message.Policy);
+                        client.Send(StateJson("policyAccepted", saved));
+                        break;
+                    case "cancelUnlock" when !string.IsNullOrWhiteSpace(message.UnlockId):
+                        _cancelUnlock?.Invoke(message.UnlockId);
+                        client.Send(StateJson("policy", _getPolicy()));
+                        break;
+                    case "requestUninstall":
+                        _requestUninstall?.Invoke();
+                        client.Send(StateJson("policy", _getPolicy()));
+                        break;
+                    case "uninstallCheck":
+                        client.Send(JsonSerializer.Serialize(new FocusMessage
+                        {
+                            Type = "uninstallAnswer",
+                            UninstallAllowed = _uninstallAllowed?.Invoke() ?? false,
+                        }, PolicyJson.Options));
                         break;
                     case "blockDomain":
                         var host = UrlPrivacy.TryGetHost(message.Domain);
@@ -178,8 +213,13 @@ internal sealed class ControlPipe : IDisposable
         }
     }
 
-    private static string PolicyJsonOf(string type, PolicyDocument policy) =>
-        JsonSerializer.Serialize(new FocusMessage { Type = type, Policy = policy }, PolicyJson.Options);
+    private string StateJson(string type, PolicyDocument policy) =>
+        JsonSerializer.Serialize(new FocusMessage
+        {
+            Type = type,
+            Policy = policy,
+            Unlocks = _unlocks?.Invoke().ToList() ?? [],
+        }, PolicyJson.Options);
 
     private static NamedPipeServerStream CreatePipe()
     {

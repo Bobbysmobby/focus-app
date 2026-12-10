@@ -40,6 +40,11 @@ internal sealed class BlockEnforcer
             policy = _policy;
         }
 
+        if (!policy.BlockingEnabled)
+        {
+            return;
+        }
+
         var dos = ProcessNative.ToDosPath(path);
         var fingerprint = new AppFingerprint
         {

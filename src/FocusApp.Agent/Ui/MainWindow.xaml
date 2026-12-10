@@ -17,6 +17,16 @@
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
                        Text="The screen goes gray for apps and sites that are not on your colour list. Blocked apps are closed. Adult, gambling, dating, and pirate sites are blocked, and search is locked to strict safe mode." />
 
+            <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="24-hour changes" />
+            <TextBlock x:Name="UnlockEmpty" Foreground="#5E5A53" TextWrapping="Wrap"
+                       Text="Nothing is waiting. Blocking a new app or site happens straight away. Allowing something, turning protection off, or uninstalling waits 24 hours. You can cancel a wait." />
+            <StackPanel x:Name="UnlockPanel" />
+            <WrapPanel Margin="0,8,0,0">
+                <Button Margin="0,0,8,8" Padding="12,6" Click="GrayscaleOff_Click" Content="Turn off grayscale…" />
+                <Button Margin="0,0,8,8" Padding="12,6" Click="BlockingOff_Click" Content="Turn off app blocking…" />
+                <Button Margin="0,0,8,8" Padding="12,6" Click="Uninstall_Click" Content="Uninstall Focus…" />
+            </WrapPanel>
+
             <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="In front" />
             <TextBlock x:Name="CurrentAppText" FontSize="18" Text="Starting…" />
             <TextBlock x:Name="CurrentFileText" Foreground="#5E5A53" TextWrapping="Wrap" />
@@ -32,7 +42,7 @@
                 <Button x:Name="InstallBlockingButton" Margin="0,0,8,8" Padding="12,6" Click="InstallBlocking_Click" Content="Turn on app blocking" />
             </WrapPanel>
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
-                       Text="Locked: changes that loosen Focus require a 24-hour wait (coming soon). Closing this window does not turn Focus off." />
+                       Text="Closing this window does not turn Focus off. There is no Quit." />
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
                        Text="Edge, Firefox, Brave, Opera, and other browsers are always closed, even if they were renamed. Chrome stays available. Windows pieces that use a browser engine in the background keep working." />
             <TextBlock Margin="0,10,0,4" Text="Your blocked apps" />
@@ -56,7 +66,7 @@
             <CheckBox x:Name="FamilyDnsBox" Margin="0,14,0,0" Checked="FamilyDns_Changed" Unchecked="FamilyDns_Changed"
                       Content="Send allowed website lookups to Cloudflare for Families" />
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
-                       Text="When this is on, the site names you look up are sent to Cloudflare (1.1.1.3). The lists on this PC still apply if you turn it off. This switch is not behind the 24-hour wait." />
+                       Text="When this is on, the site names you look up are sent to Cloudflare (1.1.1.3). Turning it off waits 24 hours. Turning it on is immediate. The lists on this PC still apply either way." />
 
             <TextBlock Margin="0,16,0,4" FontWeight="SemiBold" Text="Method" />
             <DockPanel>

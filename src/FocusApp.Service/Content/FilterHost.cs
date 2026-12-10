@@ -55,6 +55,8 @@ internal sealed class FilterHost : IDisposable
         return true;
     }
 
+    public void Reapply() => _systemDns?.Reapply();
+
     public void ApplyPolicy(PolicyDocument policy)
     {
         _state.SetPolicy(policy);

@@ -47,6 +47,37 @@ internal sealed class SystemDns : IDisposable
         Restore();
     }
 
+    public void Reapply()
+    {
+        if (!_applied)
+        {
+            return;
+        }
+
+        var missing = !NrptPointsAtLoopback();
+        WriteNrpt();
+        PointAdapters();
+        if (missing)
+        {
+            Run("ipconfig.exe", "/flushdns");
+            ServiceLog.Write("DNS settings were changed and have been put back.");
+        }
+    }
+
+    private static bool NrptPointsAtLoopback()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RuleKey, writable: false);
+            return key?.GetValue("GenericDNSServers") is string servers
+                && servers.Contains("127.0.0.1", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public void Restore()
     {
         if (!_applied)

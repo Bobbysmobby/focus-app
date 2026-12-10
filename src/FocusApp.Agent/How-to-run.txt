@@ -15,5 +15,6 @@ If you used an older unzipped copy (a folder you downloaded and opened Focus.exe
 - After Setup finishes, delete that old folder. You do not need it.
 
 There is no Quit. Closing the window leaves Focus running.
-To remove Focus, use Windows Settings, Apps, Focus, Uninstall.
-That uninstall is still immediate. A later version will make it wait 24 hours.
+To remove Focus, open the window, choose Uninstall Focus, and wait 24 hours.
+You can cancel that wait. After it finishes you have about an hour to uninstall from Windows Settings.
+Changing the clock does not make the wait finish sooner.

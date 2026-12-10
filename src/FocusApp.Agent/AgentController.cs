@@ -8,6 +8,7 @@ using FocusApp.Core.Logging;
 using FocusApp.Core.Policy;
 using FocusApp.Core.State;
 using FocusApp.Core.Time;
+using FocusApp.Core.Unlock;
 using FocusApp.Agent.Native;
 
 namespace FocusApp.Agent;
@@ -30,6 +31,9 @@ internal sealed class AgentController : IDisposable
     private DispatcherTimer? _revealEnd;
     private readonly BlockingClient _blocking;
     private PolicyDocument _policy;
+    private PolicyDocument _enforced;
+    private List<UnlockStatus> _unlocks = [];
+    private bool _authoritative;
     private LiveWindow? _current;
     private bool _applyingRemote;
     private int _foregroundVersion;
@@ -40,6 +44,7 @@ internal sealed class AgentController : IDisposable
         _dispatcher = dispatcher;
         _store = new PolicyStore(FocusPaths.PolicyFile);
         _policy = _store.Load();
+        _enforced = Loosening.Strict(_policy);
         _machine = new FocusStateMachine(_engine, TimeSpan.FromSeconds(_policy.RevealDurationSeconds));
         _coordinator = new GrayscaleCoordinator(_magnification, _colorFilters, _policy.Backend);
         _events = new WindowEvents(dispatcher, OnForegroundSignal, OnChromeSignal);
@@ -56,7 +61,9 @@ internal sealed class AgentController : IDisposable
 
     public SessionState State => _machine.State;
 
-    public PolicyDocument Policy => _policy;
+    public PolicyDocument Policy => _enforced;
+
+    public IReadOnlyList<UnlockStatus> Unlocks => _unlocks;
 
     public GrayscaleBackendKind Backend => _coordinator.ActiveKind;
 
@@ -115,8 +122,9 @@ internal sealed class AgentController : IDisposable
             return;
         }
 
-        _coordinator.Use(kind, _machine.State.Color);
+        _coordinator.Use(kind, Shown(_machine.State.Color));
         _policy.Backend = kind;
+        _enforced.Backend = kind;
         _store.Save(_policy);
         PublishPolicy();
         FileLog.Write("Method is now " + kind + ".");
@@ -281,9 +289,41 @@ internal sealed class AgentController : IDisposable
     public void SetFamilyDns(bool enabled)
     {
         _policy.UseFamilyDns = enabled;
-        _store.Save(_policy);
-        PublishPolicy();
-        Changed?.Invoke();
+        SaveAndRecompute();
+    }
+
+    public void RequestGrayscaleOff()
+    {
+        _policy.GrayscaleEnabled = false;
+        SaveAndRecompute();
+    }
+
+    public void RequestBlockingOff()
+    {
+        _policy.BlockingEnabled = false;
+        SaveAndRecompute();
+    }
+
+    public void RequestUninstall() => _blocking.RequestUninstall();
+
+    public void CancelUnlock(string id) => _blocking.CancelUnlock(id);
+
+    public void TickUnlockDisplay()
+    {
+        var changed = false;
+        foreach (var unlock in _unlocks)
+        {
+            if (unlock.RemainingSeconds > 0)
+            {
+                unlock.RemainingSeconds--;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke();
+        }
     }
 
     private void ConsiderSite(string? host)
@@ -309,7 +349,7 @@ internal sealed class AgentController : IDisposable
         var decision = ContentFilter.Decide(host, title, new FilterSnapshot
         {
             UserBlocks = new DomainBlocklist(
-                _policy.Sites.Where(site => site.Category == AppCategory.Blocked).Select(site => site.Domain)),
+                _enforced.Sites.Where(site => site.Category == AppCategory.Blocked).Select(site => site.Domain)),
         });
         title = null;
         if (decision.Action != ContentAction.Block)
@@ -330,7 +370,7 @@ internal sealed class AgentController : IDisposable
 
     public void Dispose() => Shutdown();
 
-    private void OnRemotePolicy(PolicyDocument remote)
+    private void OnRemotePolicy(PolicyDocument remote, IReadOnlyList<UnlockStatus> unlocks)
     {
         if (_disposed)
         {
@@ -347,11 +387,17 @@ internal sealed class AgentController : IDisposable
             return;
         }
 
+        _unlocks = unlocks.ToList();
+        _authoritative = true;
+        _policy = incoming;
+        _enforced = PolicyDocument.Normalize(remote);
         _applyingRemote = true;
         try
         {
-            _policy = incoming;
-            SaveAndRecompute();
+            var step = _machine.OnPolicyChanged(_enforced, _clock.UtcNow);
+            Apply(step.State.Color, force: !_enforced.GrayscaleEnabled || step.ColorChanged);
+            _store.Save(_policy);
+            Changed?.Invoke();
         }
         finally
         {
@@ -399,10 +445,13 @@ internal sealed class AgentController : IDisposable
     private void SaveAndRecompute()
     {
         _store.Save(_policy);
-        var step = _machine.OnPolicyChanged(_policy, _clock.UtcNow);
-        if (step.ColorChanged)
+        _enforced = _authoritative
+            ? Loosening.WithTightening(_enforced, _policy)
+            : Loosening.Strict(_policy);
+        var step = _machine.OnPolicyChanged(_enforced, _clock.UtcNow);
+        if (step.ColorChanged || !_enforced.GrayscaleEnabled)
         {
-            Apply(step.State.Color, force: false);
+            Apply(step.State.Color, force: !_enforced.GrayscaleEnabled);
         }
 
         if (!_applyingRemote)
@@ -459,7 +508,7 @@ internal sealed class AgentController : IDisposable
             ConsiderSite(location.Host);
         }
 
-        var step = _machine.OnChromeLocation(location, _policy, _clock.UtcNow);
+        var step = _machine.OnChromeLocation(location, _enforced, _clock.UtcNow);
         if (step.ColorChanged)
         {
             Apply(step.State.Color, force: false);
@@ -480,7 +529,7 @@ internal sealed class AgentController : IDisposable
         }
 
         var previousEnd = _machine.State.RevealEndsAt;
-        var step = _machine.OnRevealChord(_policy, _clock.UtcNow);
+        var step = _machine.OnRevealChord(_enforced, _clock.UtcNow);
         if (step.ColorChanged)
         {
             Apply(step.State.Color, force: false);
@@ -527,7 +576,7 @@ internal sealed class AgentController : IDisposable
             return;
         }
 
-        var step = _machine.OnForeground(live.Snapshot, _policy, _clock.UtcNow);
+        var step = _machine.OnForeground(live.Snapshot, _enforced, _clock.UtcNow);
         if (!WindowFilter.IsTransient(live.Snapshot))
         {
             _current = live;
@@ -568,7 +617,7 @@ internal sealed class AgentController : IDisposable
 
     private void OnRevealDeadline()
     {
-        var step = _machine.OnTime(_policy, _clock.UtcNow);
+        var step = _machine.OnTime(_enforced, _clock.UtcNow);
         if (_machine.State.RevealActive)
         {
             ArmReveal();
@@ -670,8 +719,13 @@ internal sealed class AgentController : IDisposable
                 return;
             }
 
+            if (_authoritative && !_enforced.GrayscaleEnabled)
+            {
+                return;
+            }
+
             _colorFilters.LockHotkey();
-            var wantGray = _machine.State.Color == DesiredColor.Grayscale;
+            var wantGray = Shown(_machine.State.Color) == DesiredColor.Grayscale;
             if (_coordinator.ActiveKind != GrayscaleBackendKind.ColorFilters)
             {
                 if (_colorFilters.TryReadIsGrayscale(out var on) && on)
@@ -716,9 +770,24 @@ internal sealed class AgentController : IDisposable
         HandleForeground(ForegroundProbe.Capture(), initial: false);
     }
 
+    private DesiredColor Shown(DesiredColor color)
+    {
+        if (_authoritative && !_enforced.GrayscaleEnabled)
+        {
+            return DesiredColor.FullColor;
+        }
+
+        if (!_authoritative && _machine.State.Reason != DecisionReason.RevealActive)
+        {
+            return DesiredColor.Grayscale;
+        }
+
+        return color;
+    }
+
     private void Apply(DesiredColor color, bool force)
     {
-        var result = _coordinator.Apply(color, force);
+        var result = _coordinator.Apply(Shown(color), force);
         if (!result.Success)
         {
             FileLog.Write("Colour change failed: " + LogScrubber.Scrub(result.Error));

@@ -1,4 +1,5 @@
 using FocusApp.Core.Policy;
+using FocusApp.Core.Unlock;
 
 namespace FocusApp.Core.Ipc;
 
@@ -21,6 +22,12 @@ public sealed class FocusMessage
     public string? Domain { get; set; }
 
     public List<RunningAppInfo>? Running { get; set; }
+
+    public List<UnlockStatus>? Unlocks { get; set; }
+
+    public string? UnlockId { get; set; }
+
+    public bool UninstallAllowed { get; set; }
 }
 
 public sealed class RunningAppInfo

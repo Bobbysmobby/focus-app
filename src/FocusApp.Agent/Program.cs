@@ -22,6 +22,11 @@ public static class Program
             Environment.Exit(ServiceInstall.Install());
         }
 
+        if (HasArg(args, "--uninstall-check"))
+        {
+            Environment.Exit(UninstallQuery.IsAllowed() ? 0 : 1);
+        }
+
         if (HasArg(args, "--uninstall-service"))
         {
             Environment.Exit(ServiceInstall.Uninstall());
