@@ -76,7 +76,7 @@ internal sealed class ChromeAddressReader : IDisposable
             }
 
             var location = Read(hwnd);
-            _ui.BeginInvoke(() => _publish(location));
+            _ = _ui.BeginInvoke(() => _publish(location));
         }
         catch (Exception ex)
         {
@@ -86,7 +86,7 @@ internal sealed class ChromeAddressReader : IDisposable
             }
 
             FileLog.Write("Address bar read failed: " + LogScrubber.Scrub(ex.Message));
-            _ui.BeginInvoke(() => _publish(ChromeLocation.Unreadable()));
+            _ = _ui.BeginInvoke(() => _publish(ChromeLocation.Unreadable()));
         }
     }
 

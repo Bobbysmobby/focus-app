@@ -26,8 +26,11 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      - name: Build
+        run: dotnet build FocusApp.sln -c Release --verbosity minimal
+
       - name: Test
-        run: dotnet test FocusApp.sln -c Release --verbosity minimal
+        run: dotnet test FocusApp.sln -c Release --no-build --verbosity minimal
 
       - name: Publish the tray app
         run: dotnet publish src/FocusApp.Agent/FocusApp.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/Focus

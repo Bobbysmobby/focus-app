@@ -68,7 +68,7 @@ internal static class ForegroundProbe
         IntPtr found = IntPtr.Zero;
         NativeMethods.EnumChildWindows(root, (child, _) =>
         {
-            _ = NativeMethods.GetWindowThreadProcessId(child, out var childPid);
+            NativeMethods.GetWindowThreadProcessId(child, out var childPid);
             if (childPid == 0 || childPid == hostPid)
             {
                 return true;
