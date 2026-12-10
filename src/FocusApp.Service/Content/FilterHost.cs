@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using FocusApp.Core.Content;
 using FocusApp.Core.Policy;
 using FocusApp.Service.Ipc;
 
@@ -13,8 +16,11 @@ internal sealed class FilterHost : IDisposable
     private SystemDns? _systemDns;
     private Timer? _lists;
     private Timer? _policies;
+    private Timer? _health;
     private int _familyNotified;
     private bool _hadCache;
+    private bool _hijacked;
+    private DateTime _retryAt = DateTime.MinValue;
 
     public FilterHost(ControlPipe pipe) => _pipe = pipe;
 
@@ -34,17 +40,20 @@ internal sealed class FilterHost : IDisposable
         }
 
         _systemDns = new SystemDns();
-        if (!_systemDns.Apply())
+        if (!_systemDns.Apply(_listener.IPv6Ready) || !ProbeLocal())
         {
-            _state.MarkBroken();
-            _listener.Dispose();
-            _listener = null;
-            _systemDns.Dispose();
-            _systemDns = null;
+            _hijacked = false;
+            _retryAt = DateTime.UtcNow.AddMinutes(5);
+            _systemDns.FailOpen();
             Notice("Content filter paused");
-            return false;
+            ServiceLog.Write("Site filter did not answer a test lookup. Browsing was left open.");
+        }
+        else
+        {
+            _hijacked = true;
         }
 
+        _health = new Timer(_ => Health(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         BrowserPolicies.Apply();
         _policies = new Timer(_ => BrowserPolicies.Apply(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10));
         _ = Task.Run(() => Refresh(_cancel.Token));
@@ -55,7 +64,15 @@ internal sealed class FilterHost : IDisposable
         return true;
     }
 
-    public void Reapply() => _systemDns?.Reapply();
+    public void Reapply()
+    {
+        if (!_hijacked)
+        {
+            return;
+        }
+
+        _systemDns?.Reapply();
+    }
 
     public void ApplyPolicy(PolicyDocument policy)
     {
@@ -76,6 +93,7 @@ internal sealed class FilterHost : IDisposable
         _cancel.Cancel();
         _lists?.Dispose();
         _policies?.Dispose();
+        _health?.Dispose();
         _listener?.Dispose();
         _systemDns?.Restore();
     }
@@ -97,6 +115,88 @@ internal sealed class FilterHost : IDisposable
 
         ServiceLog.Write("Cloudflare for Families could not be reached. Lookups are using regular Cloudflare.");
         Notice("Family DNS is unreachable");
+    }
+
+    private void Health()
+    {
+        if (_cancel.IsCancellationRequested || _listener is null || _systemDns is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!_hijacked)
+            {
+                if (DateTime.UtcNow < _retryAt)
+                {
+                    return;
+                }
+
+                if (_listener.IPv4Ready && _systemDns.Apply(_listener.IPv6Ready) && ProbeLocal())
+                {
+                    _hijacked = true;
+                    ServiceLog.Write("Site filter is answering again.");
+                    return;
+                }
+
+                _systemDns.FailOpen();
+                _retryAt = DateTime.UtcNow.AddMinutes(5);
+                return;
+            }
+
+            if (ProbeLocal())
+            {
+                return;
+            }
+
+            _hijacked = false;
+            _retryAt = DateTime.UtcNow.AddMinutes(5);
+            _systemDns.FailOpen();
+            Notice("Content filter paused");
+        }
+        catch (Exception ex)
+        {
+            ServiceLog.Write("DNS health check failed: " + ex.GetType().Name);
+            _hijacked = false;
+            _systemDns.FailOpen();
+            _retryAt = DateTime.UtcNow.AddMinutes(5);
+        }
+    }
+
+    private static bool ProbeLocal()
+    {
+        var names = new[] { "one.one.one.one", "www.microsoft.com", "github.com" };
+        var useful = 0;
+        foreach (var name in names)
+        {
+            if (AskLocal(name))
+            {
+                useful++;
+            }
+        }
+
+        return DnsHealth.IsHealthy(useful, names.Length);
+    }
+
+    private static bool AskLocal(string name)
+    {
+        try
+        {
+            var query = DnsWire.BuildQuery(0x4F63, name);
+            using var client = new UdpClient();
+            client.Client.ReceiveTimeout = 1500;
+            client.Client.SendTimeout = 1500;
+            client.Connect(IPAddress.Loopback, 53);
+            client.Send(query, query.Length);
+            var remote = new IPEndPoint(IPAddress.Any, 0);
+            var response = client.Receive(ref remote);
+            return DnsHealth.ResponseIsUseful(response);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void Notice(string text) => _pipe.PublishBlocked(text, "site");

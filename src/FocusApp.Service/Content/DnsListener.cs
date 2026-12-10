@@ -11,6 +11,7 @@ internal sealed class DnsListener : IDisposable
     private static readonly IPAddress FamilyB = IPAddress.Parse("1.0.0.3");
     private static readonly IPAddress Regular = IPAddress.Parse("1.1.1.1");
     private static readonly IPAddress RegularB = IPAddress.Parse("1.0.0.1");
+    private static readonly IPAddress Google = IPAddress.Parse("8.8.8.8");
 
     private readonly FilterState _state;
     private readonly Action _onBlocked;
@@ -27,13 +28,21 @@ internal sealed class DnsListener : IDisposable
         _onFamilyFallback = onFamilyFallback;
     }
 
+    public bool IPv4Ready { get; private set; }
+
+    public bool IPv6Ready { get; private set; }
+
     public bool Start()
     {
-        var ipv4 = TryUdp(IPAddress.Loopback);
-        TryUdp(IPAddress.IPv6Loopback);
+        IPv4Ready = TryUdp(IPAddress.Loopback);
+        IPv6Ready = TryUdp(IPAddress.IPv6Loopback);
         TryTcp(IPAddress.Loopback);
-        TryTcp(IPAddress.IPv6Loopback);
-        if (!ipv4)
+        if (IPv6Ready)
+        {
+            TryTcp(IPAddress.IPv6Loopback);
+        }
+
+        if (!IPv4Ready)
         {
             Dispose();
             return false;
@@ -76,7 +85,14 @@ internal sealed class DnsListener : IDisposable
     {
         try
         {
-            var client = new UdpClient(new IPEndPoint(address, 53));
+            var client = new UdpClient(address.AddressFamily);
+            if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                client.Client.DualMode = false;
+            }
+
+            client.Client.ExclusiveAddressUse = true;
+            client.Client.Bind(new IPEndPoint(address, 53));
             _udp.Add(client);
             _ = Task.Run(() => UdpLoop(client));
             return true;
@@ -240,8 +256,8 @@ internal sealed class DnsListener : IDisposable
     {
         var family = _state.Family;
         var upstreams = family
-            ? new[] { FamilyA, FamilyB, Regular }
-            : new[] { Regular, RegularB };
+            ? new[] { FamilyA, FamilyB, Regular, Google }
+            : new[] { Regular, RegularB, Google };
         var familyFailed = false;
         foreach (var upstream in upstreams)
         {

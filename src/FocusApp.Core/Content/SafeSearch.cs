@@ -83,41 +83,6 @@ public static class SafeSearch
             return new SafeSearchDecision(SafeSearchKind.Rewrite, "restrict.youtube.com", "youtube");
         }
 
-        if (name == "search.yahoo.com" || name.EndsWith(".search.yahoo.com", StringComparison.Ordinal))
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "yahoo");
-        }
-
-        if (name is "ecosia.org" or "www.ecosia.org")
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "ecosia");
-        }
-
-        if (name is "search.brave.com")
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "brave");
-        }
-
-        if (name is "qwant.com" or "www.qwant.com")
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "qwant");
-        }
-
-        if (name is "startpage.com" or "www.startpage.com")
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "startpage");
-        }
-
-        if (IsYandex(name))
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "yandex");
-        }
-
-        if (IsBaiduSearch(name))
-        {
-            return new SafeSearchDecision(SafeSearchKind.Block, null, "baidu");
-        }
-
         return SafeSearchDecision.None;
     }
 

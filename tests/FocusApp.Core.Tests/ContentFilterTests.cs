@@ -11,15 +11,6 @@ public class ContentFilterTests
     [InlineData("www.pornhub.com")]
     [InlineData("sex.com")]
     [InlineData("8.8.8.8")]
-    [InlineData("search.yahoo.com")]
-    [InlineData("www.yandex.ru")]
-    [InlineData("www.baidu.com")]
-    [InlineData("image.baidu.com")]
-    [InlineData("video.baidu.com")]
-    [InlineData("search.brave.com")]
-    [InlineData("www.qwant.com")]
-    [InlineData("www.startpage.com")]
-    [InlineData("www.ecosia.org")]
     [InlineData("dns.google")]
     public void Locked_or_adult_names_are_blocked(string host)
     {
@@ -52,6 +43,11 @@ public class ContentFilterTests
     [InlineData("accounts.google.com")]
     [InlineData("maps.google.com")]
     [InlineData("mail.yahoo.com")]
+    [InlineData("search.yahoo.com")]
+    [InlineData("www.yandex.ru")]
+    [InlineData("www.baidu.com")]
+    [InlineData("search.brave.com")]
+    [InlineData("www.ecosia.org")]
     [InlineData("pan.baidu.com")]
     [InlineData("rr3---sn.googlevideo.com")]
     [InlineData("forcesafesearch.google.com")]
@@ -66,6 +62,44 @@ public class ContentFilterTests
         var result = ContentFilter.Decide(host, null, Open());
 
         Assert.Equal(ContentAction.Allow, result.Action);
+    }
+
+    [Theory]
+    [InlineData("www.microsoft.com")]
+    [InlineData("update.microsoft.com")]
+    [InlineData("api.github.com")]
+    [InlineData("objects.githubusercontent.com")]
+    [InlineData("cursor.com")]
+    [InlineData("api2.cursor.sh")]
+    [InlineData("grok.com")]
+    [InlineData("x.ai")]
+    [InlineData("www.apple.com")]
+    [InlineData("one.one.one.one")]
+    public void Infrastructure_stays_open_even_if_a_list_names_it(string host)
+    {
+        var snapshot = new FilterSnapshot
+        {
+            ListsLoaded = true,
+            Lists = new DomainBlocklist([host, "microsoft.com", "github.com", "apple.com"]),
+        };
+
+        Assert.Equal(ContentAction.Allow, ContentFilter.Decide(host, "free porn videos", snapshot).Action);
+    }
+
+    [Fact]
+    public void A_useful_dns_answer_needs_records_and_two_successes()
+    {
+        var useful = new byte[12];
+        useful[7] = 1;
+        var servfail = new byte[12];
+        servfail[3] = 2;
+        servfail[7] = 1;
+
+        Assert.True(DnsHealth.ResponseIsUseful(useful));
+        Assert.False(DnsHealth.ResponseIsUseful(servfail));
+        Assert.False(DnsHealth.ResponseIsUseful([]));
+        Assert.True(DnsHealth.IsHealthy(2, 3));
+        Assert.False(DnsHealth.IsHealthy(1, 3));
     }
 
     [Fact]

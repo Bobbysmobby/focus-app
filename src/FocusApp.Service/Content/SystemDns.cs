@@ -8,18 +8,21 @@ internal sealed class SystemDns : IDisposable
 {
     private const string RuleKey = @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{F0C05E00-6B3D-4B7E-9A15-2D8F0C6B4E71}";
     private bool _applied;
+    private bool _serveIpv6;
 
-    public bool Apply()
+    public bool Apply(bool serveIpv6)
     {
         try
         {
+            _serveIpv6 = serveIpv6;
             if (!File.Exists(FocusPaths.DnsBackupFile))
             {
                 SaveBackup();
             }
 
+            AllowFirewall();
             var nrpt = WriteNrpt();
-            var adapters = PointAdapters();
+            var adapters = PointAdapters(serveIpv6);
             if (!nrpt && adapters == 0)
             {
                 ServiceLog.Write("Focus could not take over DNS. Browsing was left open.");
@@ -56,7 +59,7 @@ internal sealed class SystemDns : IDisposable
 
         var missing = !NrptPointsAtLoopback();
         WriteNrpt();
-        PointAdapters();
+        PointAdapters(_serveIpv6);
         if (missing)
         {
             Run("ipconfig.exe", "/flushdns");
@@ -95,21 +98,26 @@ internal sealed class SystemDns : IDisposable
             // The callback may already have been removed.
         }
 
-        try
-        {
-            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig",
-                writable: true);
-            key?.DeleteSubKey("{F0C05E00-6B3D-4B7E-9A15-2D8F0C6B4E71}", throwOnMissingSubKey: false);
-        }
-        catch (Exception ex)
-        {
-            ServiceLog.Write("Could not remove the DNS rule: " + ex.Message);
-        }
+        RemoveNrpt();
 
         RestoreAdapters();
+        RemoveFirewall();
         Run("ipconfig.exe", "/flushdns");
         ServiceLog.Write("System DNS was restored.");
+    }
+
+    public void FailOpen()
+    {
+        ServiceLog.Write("The site filter is not answering. DNS was put back so the internet stays open.");
+        if (!_applied)
+        {
+            RestoreAdapters();
+            RemoveNrpt();
+            Run("ipconfig.exe", "/flushdns");
+            return;
+        }
+
+        Restore();
     }
 
     public void Dispose() => Restore();
@@ -124,7 +132,7 @@ internal sealed class SystemDns : IDisposable
         try
         {
             WriteNrpt();
-            PointAdapters();
+            PointAdapters(_serveIpv6);
         }
         catch (Exception ex)
         {
@@ -156,7 +164,45 @@ internal sealed class SystemDns : IDisposable
         }
     }
 
-    private static int PointAdapters()
+    private static void RemoveNrpt()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig",
+                writable: true);
+            key?.DeleteSubKey("{F0C05E00-6B3D-4B7E-9A15-2D8F0C6B4E71}", throwOnMissingSubKey: false);
+        }
+        catch (Exception ex)
+        {
+            ServiceLog.Write("Could not remove the DNS rule: " + ex.Message);
+        }
+    }
+
+    private static void AllowFirewall()
+    {
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe))
+        {
+            return;
+        }
+
+        Run("netsh.exe", "advfirewall firewall delete rule name=\"Focus DNS loopback\"");
+        Run("netsh.exe", "advfirewall firewall add rule name=\"Focus DNS loopback\" dir=in action=allow protocol=UDP localport=53 program=\"" + exe + "\" remoteip=127.0.0.1,::1");
+        Run("netsh.exe", "advfirewall firewall add rule name=\"Focus DNS loopback TCP\" dir=in action=allow protocol=TCP localport=53 program=\"" + exe + "\" remoteip=127.0.0.1,::1");
+        Run("netsh.exe", "advfirewall firewall add rule name=\"Focus DNS upstream\" dir=out action=allow protocol=UDP remoteport=53 program=\"" + exe + "\"");
+        Run("netsh.exe", "advfirewall firewall add rule name=\"Focus DNS upstream TCP\" dir=out action=allow protocol=TCP remoteport=53 program=\"" + exe + "\"");
+    }
+
+    private static void RemoveFirewall()
+    {
+        Run("netsh.exe", "advfirewall firewall delete rule name=\"Focus DNS loopback\"");
+        Run("netsh.exe", "advfirewall firewall delete rule name=\"Focus DNS loopback TCP\"");
+        Run("netsh.exe", "advfirewall firewall delete rule name=\"Focus DNS upstream\"");
+        Run("netsh.exe", "advfirewall firewall delete rule name=\"Focus DNS upstream TCP\"");
+    }
+
+    private static int PointAdapters(bool serveIpv6)
     {
         var changed = 0;
         foreach (var adapter in UpAdapters())
@@ -166,7 +212,11 @@ internal sealed class SystemDns : IDisposable
                 changed++;
             }
 
-            Run("netsh.exe", "interface ipv6 set dnsservers name=\"" + adapter + "\" static ::1 primary validate=no");
+            // Never leave IPv6 DNS on ::1 unless we are actually listening there.
+            var ipv6 = serveIpv6
+                ? "interface ipv6 set dnsservers name=\"" + adapter + "\" static ::1 primary validate=no"
+                : "interface ipv6 set dnsservers name=\"" + adapter + "\" source=dhcp";
+            Run("netsh.exe", ipv6);
         }
 
         return changed;

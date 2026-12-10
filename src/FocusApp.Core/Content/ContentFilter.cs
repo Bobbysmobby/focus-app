@@ -34,7 +34,7 @@ public static class ContentFilter
         "pornhub.com", "xvideos.com", "xhamster.com", "xnxx.com", "redtube.com", "youporn.com",
         "spankbang.com", "onlyfans.com", "chaturbate.com", "stripchat.com", "nhentai.net",
         "tinder.com", "bumble.com", "grindr.com", "adultfriendfinder.com", "ashleymadison.com",
-        "thepiratebay.org", "1337x.to",
+        "thepiratebay.org", "1337x.to", "sex.com",
     ]);
 
     private static readonly DomainBlocklist DohEndpoints = new(
@@ -63,9 +63,11 @@ public static class ContentFilter
             return new ContentResult(ContentAction.Rewrite, search.Target, search.Reason);
         }
 
-        if (search.Kind == SafeSearchKind.Block)
+        // Windows, GitHub, Cursor, Google, Apple, and CDNs must keep resolving
+        // even if a downloaded list names them. Search engines stay reachable.
+        if (CriticalNames.IsProtected(name))
         {
-            return new ContentResult(ContentAction.Block, null, search.Reason);
+            return new ContentResult(ContentAction.Allow, null, "infrastructure");
         }
 
         if (DohEndpoints.ContainsHost(name))
