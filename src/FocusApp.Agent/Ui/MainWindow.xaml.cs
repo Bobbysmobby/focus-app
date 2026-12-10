@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private bool _quit;
     private bool _shuttingDown;
     private string? _note;
+    private string? _announcedBlock;
 
     public MainWindow(EventWaitHandle showEvent)
     {
@@ -122,7 +123,20 @@ public partial class MainWindow : Window
 
             Fill(AppList, _controller.Policy.Apps.Where(rule => rule.Category == AppCategory.FullColor).Select(rule => (Label(rule), rule.Key)));
             Fill(SiteList, _controller.Policy.Sites.Where(rule => rule.Category == AppCategory.FullColor).Select(rule => (rule.Domain, rule.Domain)));
+            Fill(BlockList, _controller.Policy.Apps.Where(rule => rule.Category == AppCategory.Blocked).Select(rule => (Label(rule), rule.Key)));
             Fill(OtherList, OtherRules());
+            var blockingOn = _controller.BlockingOn;
+            BlockingStatusText.Text = blockingOn
+                ? "App blocking is on. Blocked apps are closed as soon as they start."
+                : "App blocking is off. Turn it on once. Windows will ask for permission.";
+            InstallBlockingButton.Visibility = blockingOn ? Visibility.Collapsed : Visibility.Visible;
+            RemoveBlockingButton.Visibility = blockingOn ? Visibility.Visible : Visibility.Collapsed;
+            if (!string.IsNullOrWhiteSpace(_controller.LastBlocked) && _controller.LastBlocked != _announcedBlock)
+            {
+                _announcedBlock = _controller.LastBlocked;
+                LastBlockedText.Text = "Last closed: " + _announcedBlock;
+                _tray.NotifyBlocked(_announcedBlock);
+            }
 
             var reveal = state.RevealEndsAt is { } ends
                 ? Math.Max(1, (int)Math.Ceiling((ends - DateTimeOffset.UtcNow).TotalSeconds))
@@ -248,6 +262,61 @@ public partial class MainWindow : Window
         _note = null;
     }
 
+    private void InstallBlocking_Click(object sender, RoutedEventArgs e)
+    {
+        _note = "Approve the Windows question to turn on app blocking.";
+        Refresh();
+        _controller.BeginInstallBlocking();
+    }
+
+    private void RemoveBlocking_Click(object sender, RoutedEventArgs e)
+    {
+        _note = "Approve the Windows question to turn app blocking off.";
+        Refresh();
+        _controller.BeginUninstallBlocking();
+    }
+
+    private void PickRunning_Click(object sender, RoutedEventArgs e)
+    {
+        var choice = ProgramChoice.PickRunning(this);
+        if (choice is null)
+        {
+            return;
+        }
+
+        Run(() => _controller.TryAddProgram(choice.Value.Path, choice.Value.Category, out var error) ? null : error);
+    }
+
+    private void BrowseExe_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Programs (*.exe)|*.exe",
+            Title = "Choose a program",
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var category = ProgramChoice.PickCategory(this, Path.GetFileName(dialog.FileName));
+        if (category is null)
+        {
+            return;
+        }
+
+        Run(() => _controller.TryAddProgram(dialog.FileName, category.Value, out var error) ? null : error);
+    }
+
+    private void RemoveBlocked_Click(object sender, RoutedEventArgs e)
+    {
+        if (BlockList.SelectedItem is ListBoxItem item && item.Tag is string key)
+        {
+            _controller.RemoveApp(key);
+            _note = null;
+        }
+    }
+
     private void Chord_Click(object sender, RoutedEventArgs e)
     {
         _note = "Hold the two keys you want, such as Right Ctrl and Right Shift.";
@@ -310,7 +379,7 @@ public partial class MainWindow : Window
 
     private IEnumerable<(string Label, string Key)> OtherRules()
     {
-        foreach (var rule in _controller.Policy.Apps.Where(rule => rule.Category != AppCategory.FullColor))
+        foreach (var rule in _controller.Policy.Apps.Where(rule => rule.Category == AppCategory.Grayscale))
         {
             yield return ($"{CategoryWord(rule.Category)} app · {Label(rule)}", rule.Key);
         }
@@ -371,8 +440,15 @@ public partial class MainWindow : Window
         _ => "Magnification",
     };
 
-    private static string Label(AppRule rule) =>
-        rule.Key.StartsWith("exe:", StringComparison.OrdinalIgnoreCase) ? rule.Key[4..] : rule.Key;
+    private static string Label(AppRule rule)
+    {
+        if (!string.IsNullOrWhiteSpace(rule.DisplayName))
+        {
+            return rule.DisplayName;
+        }
+
+        return rule.Key.StartsWith("exe:", StringComparison.OrdinalIgnoreCase) ? rule.Key[4..] : rule.Key;
+    }
 
     private static string CategoryWord(AppCategory category) => category switch
     {

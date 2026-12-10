@@ -15,7 +15,7 @@
         <StackPanel Margin="24">
             <TextBlock Text="Focus" FontSize="26" FontWeight="SemiBold" />
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
-                       Text="Stage 1 test. The screen goes gray for apps and sites that are not on your colour list." />
+                       Text="The screen goes gray for apps and sites that are not on your colour list. Blocked apps are closed." />
 
             <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="In front" />
             <TextBlock x:Name="CurrentAppText" FontSize="18" Text="Starting…" />
@@ -25,6 +25,23 @@
             <TextBlock x:Name="ColourText" FontSize="18" Text="Gray" />
             <TextBlock x:Name="ReasonLine" TextWrapping="Wrap" Foreground="#3C3934" />
             <TextBlock x:Name="ChromeNowText" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="#3C3934" />
+
+            <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="App blocking" />
+            <TextBlock x:Name="BlockingStatusText" TextWrapping="Wrap" />
+            <WrapPanel Margin="0,8,0,0">
+                <Button x:Name="InstallBlockingButton" Margin="0,0,8,8" Padding="12,6" Click="InstallBlocking_Click" Content="Turn on app blocking" />
+                <Button x:Name="RemoveBlockingButton" Margin="0,0,8,8" Padding="12,6" Click="RemoveBlocking_Click" Content="Turn off app blocking" />
+            </WrapPanel>
+            <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
+                       Text="Edge, Firefox, Brave, Opera, and other browsers are always closed, even if they were renamed. Chrome stays available. Windows pieces that use a browser engine in the background keep working." />
+            <TextBlock Margin="0,10,0,4" Text="Your blocked apps" />
+            <ListBox x:Name="BlockList" MinHeight="36" MaxHeight="120" />
+            <WrapPanel Margin="0,6,0,0">
+                <Button Margin="0,0,8,8" Padding="12,6" Click="PickRunning_Click" Content="Block a running app" />
+                <Button Margin="0,0,8,8" Padding="12,6" Click="BrowseExe_Click" Content="Choose a program…" />
+                <Button Margin="0,0,8,8" Padding="12,6" Click="RemoveBlocked_Click" Content="Remove" />
+            </WrapPanel>
+            <TextBlock x:Name="LastBlockedText" Foreground="#5E5A53" TextWrapping="Wrap" />
 
             <TextBlock Margin="0,16,0,4" FontWeight="SemiBold" Text="Method" />
             <DockPanel>
@@ -68,10 +85,10 @@
             <CheckBox x:Name="StartWithWindowsBox" Margin="0,18,0,0" Checked="StartBox_Changed" Unchecked="StartBox_Changed"
                       Content="Start Focus when I sign in" />
 
-            <Expander Margin="0,18,0,0" Header="Gray and blocked rules (not enforced yet)">
+            <Expander Margin="0,18,0,0" Header="Gray rules">
                 <StackPanel Margin="0,8,0,0">
                     <TextBlock TextWrapping="Wrap" Foreground="#5E5A53"
-                               Text="Blocked apps are not closed in this version, and blocked sites are not filtered. They stay gray so the lists can be tried. Closing apps and blocking sites come later." />
+                               Text="These apps stay available, in gray. Website blocking comes later. Turning off app blocking asks Windows for permission and removes the background service." />
                     <ListBox x:Name="OtherList" MinHeight="36" MaxHeight="120" Margin="0,8,0,0" />
                     <WrapPanel Margin="0,8,0,0">
                         <ComboBox x:Name="OtherCategoryBox" Width="110" Margin="0,0,8,8" />

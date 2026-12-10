@@ -1,4 +1,5 @@
 using System.Windows;
+using FocusApp.Agent.Native;
 using FocusApp.Agent.Ui;
 
 namespace FocusApp.Agent;
@@ -8,7 +9,17 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        var autostart = args.Any(arg => string.Equals(arg, "--autostart", StringComparison.OrdinalIgnoreCase));
+        if (HasArg(args, "--install-service"))
+        {
+            Environment.Exit(ServiceInstall.Install());
+        }
+
+        if (HasArg(args, "--uninstall-service"))
+        {
+            Environment.Exit(ServiceInstall.Uninstall());
+        }
+
+        var autostart = HasArg(args, "--autostart");
         System.Windows.Forms.Application.EnableVisualStyles();
 
         using var mutex = new Mutex(true, @"Local\Focus.Agent", out var created);
@@ -46,4 +57,7 @@ public static class Program
         app.Run();
         GC.KeepAlive(mutex);
     }
+
+    private static bool HasArg(string[] args, string name) =>
+        args.Any(arg => string.Equals(arg, name, StringComparison.OrdinalIgnoreCase));
 }

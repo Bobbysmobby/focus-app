@@ -40,6 +40,17 @@ internal sealed class TrayIcon : IDisposable
         _icon.ShowBalloonTip(4000, "Focus", "Focus is on. Click this icon to open the window.", ToolTipIcon.Info);
     }
 
+    public void NotifyBlocked(string name)
+    {
+        var text = name + " was closed.";
+        if (text.Length > 180)
+        {
+            text = text[..180];
+        }
+
+        _icon.ShowBalloonTip(4000, "Focus blocked an app", text, ToolTipIcon.Info);
+    }
+
     public void Dispose()
     {
         _icon.Visible = false;

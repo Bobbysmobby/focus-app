@@ -20,6 +20,12 @@ public sealed class PolicyDocument
 
     public bool StartWithWindows { get; set; } = true;
 
+    /// <summary>
+    /// Set once the service has accepted the agent's lists, so an empty block list
+    /// is not filled again from an old copy. Later stages can ignore a tampered file.
+    /// </summary>
+    public bool ImportedFromAgent { get; set; }
+
     public List<AppRule> Apps { get; set; } = [];
 
     public List<SiteRule> Sites { get; set; } = [];
@@ -35,6 +41,7 @@ public sealed class PolicyDocument
             RevealDurationSeconds = StageOneRevealSeconds,
             Chord = source.Chord is { IsValid: true } chord ? chord : new ChordKeys(),
             StartWithWindows = source.StartWithWindows,
+            ImportedFromAgent = source.ImportedFromAgent,
         };
 
         foreach (var app in source.Apps ?? [])
@@ -46,7 +53,16 @@ public sealed class PolicyDocument
 
             var key = AppRuleKey.Format(match);
             normalized.Apps.RemoveAll(existing => string.Equals(existing.Key, key, StringComparison.OrdinalIgnoreCase));
-            normalized.Apps.Add(new AppRule { Key = key, Category = app.Category });
+            normalized.Apps.Add(new AppRule
+            {
+                Key = key,
+                Category = app.Category,
+                DisplayName = CleanLabel(app.DisplayName),
+                OriginalFileName = Browsers.Exe(app.OriginalFileName),
+                Publisher = PublisherName.Simplify(app.Publisher),
+                Sha256 = HashText.Normalize(app.Sha256),
+                ProductName = CleanLabel(app.ProductName),
+            });
         }
 
         foreach (var site in source.Sites ?? [])
@@ -62,6 +78,17 @@ public sealed class PolicyDocument
         }
 
         return normalized;
+    }
+
+    private static string? CleanLabel(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var text = value.Trim();
+        return text.Length > 120 ? text[..120] : text;
     }
 }
 

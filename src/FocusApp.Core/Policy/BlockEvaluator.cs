@@ -1,0 +1,40 @@
+namespace FocusApp.Core.Policy;
+
+public enum BlockReason
+{
+    None,
+    BuiltInBrowser,
+    UserRule,
+}
+
+public readonly record struct BlockDecision(bool Block, BlockReason Reason, string DisplayName, string NotifyKey)
+{
+    public static BlockDecision Allow(AppFingerprint app) =>
+        new(false, BlockReason.None, BrowserGuard.FriendlyName(app), BrowserGuard.NotifyKey(app));
+}
+
+public static class BlockEvaluator
+{
+    public static BlockDecision Evaluate(PolicyDocument policy, AppFingerprint app)
+    {
+        // Windows itself, WebView2, and this app are never closed, even by a bad rule.
+        if (BrowserGuard.IsProtectedComponent(app))
+        {
+            return BlockDecision.Allow(app);
+        }
+
+        if (BrowserGuard.IsNonChromeBrowser(app))
+        {
+            return new BlockDecision(true, BlockReason.BuiltInBrowser, BrowserGuard.FriendlyName(app), BrowserGuard.NotifyKey(app));
+        }
+
+        var rule = AppMatcher.Match(policy.Apps, app);
+        if (rule?.Category == AppCategory.Blocked)
+        {
+            var name = string.IsNullOrWhiteSpace(rule.DisplayName) ? BrowserGuard.FriendlyName(app) : rule.DisplayName.Trim();
+            return new BlockDecision(true, BlockReason.UserRule, name, rule.Key);
+        }
+
+        return BlockDecision.Allow(app);
+    }
+}

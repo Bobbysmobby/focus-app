@@ -2,7 +2,15 @@ namespace FocusApp.Core.Policy;
 
 public static class AppMatcher
 {
-    public static AppRule? Match(IReadOnlyList<AppRule> rules, string? processName, string? processPath, string? aumid)
+    public static AppRule? Match(IReadOnlyList<AppRule> rules, string? processName, string? processPath, string? aumid) =>
+        Match(rules, new AppFingerprint
+        {
+            FileName = processName,
+            ImagePath = processPath,
+            Aumid = aumid,
+        });
+
+    public static AppRule? Match(IReadOnlyList<AppRule> rules, AppFingerprint app)
     {
         AppRule? best = null;
         var bestScore = -1;
@@ -10,7 +18,7 @@ public static class AppMatcher
 
         foreach (var rule in rules)
         {
-            if (!TryScore(rule, processName, processPath, aumid, out var score, out var length))
+            if (!TryScore(rule, app, out var score, out var length))
             {
                 continue;
             }
@@ -38,26 +46,61 @@ public static class AppMatcher
         return full.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool TryScore(
-        AppRule rule,
-        string? processName,
-        string? processPath,
-        string? aumid,
-        out int score,
-        out int length)
+    private static bool TryScore(AppRule rule, AppFingerprint app, out int score, out int length)
+    {
+        var bestScore = 0;
+        var bestLength = 0;
+        var matched = false;
+
+        void Consider(int candidateScore, int candidateLength)
+        {
+            if (candidateScore > bestScore || (candidateScore == bestScore && candidateLength > bestLength))
+            {
+                bestScore = candidateScore;
+                bestLength = candidateLength;
+            }
+
+            matched = true;
+        }
+
+        var hash = HashText.Normalize(rule.Sha256);
+        var appHash = HashText.Normalize(app.Sha256);
+        if (hash is not null && hash.Equals(appHash, StringComparison.Ordinal))
+        {
+            Consider(500, hash.Length);
+        }
+
+        var original = Browsers.Exe(rule.OriginalFileName);
+        var seenOriginal = Browsers.Exe(app.OriginalFileName);
+        if (original is not null
+            && seenOriginal is not null
+            && original.Equals(seenOriginal, StringComparison.OrdinalIgnoreCase)
+            && PublisherName.Same(rule.Publisher, app.Publisher))
+        {
+            Consider(160, original.Length);
+        }
+
+        if (AppRuleKey.TryParse(rule.Key, out var match) && ScoreKey(match, app, out var keyScore, out var keyLength))
+        {
+            Consider(keyScore, keyLength);
+        }
+
+        score = bestScore;
+        length = bestLength;
+        return matched;
+    }
+
+    private static bool ScoreKey(AppMatch match, AppFingerprint app, out int score, out int length)
     {
         score = 0;
         length = 0;
-        if (!AppRuleKey.TryParse(rule.Key, out var match))
-        {
-            return false;
-        }
-
         switch (match.Kind)
         {
             case AppMatchKind.Exe:
-                var exe = Browsers.Exe(processPath) ?? Browsers.Exe(processName);
-                if (exe is null || !exe.Equals(match.Value, StringComparison.OrdinalIgnoreCase))
+                var file = Browsers.Exe(app.ImagePath) ?? Browsers.Exe(app.FileName);
+                var original = Browsers.Exe(app.OriginalFileName);
+                if (!match.Value.Equals(file, StringComparison.OrdinalIgnoreCase)
+                    && !match.Value.Equals(original, StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }
@@ -66,12 +109,8 @@ public static class AppMatcher
                 length = match.Value.Length;
                 return true;
             case AppMatchKind.Path:
-                if (string.IsNullOrWhiteSpace(processPath))
-                {
-                    return false;
-                }
-
-                if (!AppRuleKey.NormalizePath(processPath).Equals(match.Value, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(app.ImagePath)
+                    || !AppRuleKey.NormalizePath(app.ImagePath).Equals(match.Value, StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }
@@ -80,7 +119,7 @@ public static class AppMatcher
                 length = match.Value.Length;
                 return true;
             case AppMatchKind.Folder:
-                if (string.IsNullOrWhiteSpace(processPath) || !IsUnderFolder(processPath, match.Value))
+                if (string.IsNullOrWhiteSpace(app.ImagePath) || !IsUnderFolder(app.ImagePath, match.Value))
                 {
                     return false;
                 }
@@ -89,8 +128,8 @@ public static class AppMatcher
                 length = match.Value.Length;
                 return true;
             case AppMatchKind.Aumid:
-                if (string.IsNullOrWhiteSpace(aumid)
-                    || !aumid.Equals(match.Value, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(app.Aumid)
+                    || !app.Aumid.Equals(match.Value, StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }

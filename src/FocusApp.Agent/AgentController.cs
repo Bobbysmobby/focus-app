@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using FocusApp.Core.Config;
@@ -26,8 +27,10 @@ internal sealed class AgentController : IDisposable
     private readonly DispatcherTimer _safety;
     private readonly DispatcherTimer _countdown;
     private DispatcherTimer? _revealEnd;
+    private readonly BlockingClient _blocking;
     private PolicyDocument _policy;
     private LiveWindow? _current;
+    private bool _applyingRemote;
     private int _foregroundVersion;
     private bool _disposed;
 
@@ -45,6 +48,7 @@ internal sealed class AgentController : IDisposable
         _safety.Tick += (_, _) => SafetyNet();
         _countdown = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _countdown.Tick += (_, _) => OnCountdownTick();
+        _blocking = new BlockingClient(dispatcher, () => Changed?.Invoke(), OnRemotePolicy, OnAppBlocked);
     }
 
     public event Action? Changed;
@@ -67,6 +71,10 @@ internal sealed class AgentController : IDisposable
 
     public LatencySample? LastLatency =>
         _coordinator.Latency.Recent.Count == 0 ? null : _coordinator.Latency.Recent[^1];
+
+    public bool BlockingOn => _blocking.IsConnected;
+
+    public string? LastBlocked { get; private set; }
 
     public void Start()
     {
@@ -95,6 +103,7 @@ internal sealed class AgentController : IDisposable
         _colorFilters.Watch(OnColorFilterRegistryChanged);
         HandleForeground(ForegroundProbe.Capture(), initial: true);
         _safety.Start();
+        _blocking.Start();
     }
 
     public void SetBackend(GrayscaleBackendKind kind)
@@ -107,6 +116,7 @@ internal sealed class AgentController : IDisposable
         _coordinator.Use(kind, _machine.State.Color);
         _policy.Backend = kind;
         _store.Save(_policy);
+        PublishPolicy();
         FileLog.Write("Method is now " + kind + ".");
         Changed?.Invoke();
     }
@@ -186,8 +196,40 @@ internal sealed class AgentController : IDisposable
         _policy.StartWithWindows = enabled;
         Autostart.Set(enabled);
         _store.Save(_policy);
+        PublishPolicy();
         Changed?.Invoke();
     }
+
+    public bool TryAddProgram(string path, AppCategory category, out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            error = "That program was not found.";
+            return false;
+        }
+
+        var fingerprint = AppInspector.WithHash(AppInspector.Read(path));
+        if (BrowserGuard.IsProtectedComponent(fingerprint))
+        {
+            error = "That is part of Windows, so Focus will not close it.";
+            return false;
+        }
+
+        if (BrowserGuard.IsNonChromeBrowser(fingerprint) && category != AppCategory.Blocked)
+        {
+            error = BrowserGuard.FriendlyName(fingerprint) + " is always closed. Chrome is the browser that stays available.";
+            return false;
+        }
+
+        PolicyEdits.AddFingerprint(_policy, fingerprint, category);
+        SaveAndRecompute();
+        error = null;
+        return true;
+    }
+
+    public void BeginInstallBlocking() => RunElevated("--install-service");
+
+    public void BeginUninstallBlocking() => RunElevated("--uninstall-service");
 
     public void BeginChordRecording()
     {
@@ -220,6 +262,7 @@ internal sealed class AgentController : IDisposable
         _events.Dispose();
         _chord.Dispose();
         _chrome.Dispose();
+        _blocking.Dispose();
         _colorFilters.Dispose();
         try
         {
@@ -237,6 +280,72 @@ internal sealed class AgentController : IDisposable
 
     public void Dispose() => Shutdown();
 
+    private void OnRemotePolicy(PolicyDocument remote)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var incoming = PolicyDocument.Normalize(remote);
+        if (!incoming.ImportedFromAgent && incoming.Apps.Count == 0 && _policy.Apps.Count > 0)
+        {
+            _policy.ImportedFromAgent = true;
+            _store.Save(_policy);
+            _blocking.SendPolicy(_policy);
+            Changed?.Invoke();
+            return;
+        }
+
+        _applyingRemote = true;
+        try
+        {
+            _policy = incoming;
+            SaveAndRecompute();
+        }
+        finally
+        {
+            _applyingRemote = false;
+        }
+    }
+
+    private void OnAppBlocked(string name)
+    {
+        LastBlocked = name;
+        Changed?.Invoke();
+    }
+
+    private void PublishPolicy()
+    {
+        if (!_applyingRemote)
+        {
+            _blocking.SendPolicy(_policy);
+        }
+    }
+
+    private void RunElevated(string argument)
+    {
+        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Focus.exe");
+        Task.Run(() =>
+        {
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(exe, argument)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                });
+                process?.WaitForExit();
+            }
+            catch (Exception ex)
+            {
+                FileLog.Write("The admin step was not completed: " + ex.Message);
+            }
+
+            _dispatcher.BeginInvoke(() => Changed?.Invoke());
+        });
+    }
+
     private void SaveAndRecompute()
     {
         _store.Save(_policy);
@@ -244,6 +353,11 @@ internal sealed class AgentController : IDisposable
         if (step.ColorChanged)
         {
             Apply(step.State.Color, force: false);
+        }
+
+        if (!_applyingRemote)
+        {
+            PublishPolicy();
         }
 
         Changed?.Invoke();
@@ -335,6 +449,7 @@ internal sealed class AgentController : IDisposable
         _policy.Chord.PrimaryVirtualKey = primary;
         _policy.Chord.SecondaryVirtualKey = secondary;
         _store.Save(_policy);
+        PublishPolicy();
         FileLog.Write("Colour reveal keys changed.");
         Changed?.Invoke();
     }

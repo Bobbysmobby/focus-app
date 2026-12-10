@@ -35,6 +35,21 @@ jobs:
       - name: Publish the tray app
         run: dotnet publish src/FocusApp.Agent/FocusApp.Agent.csproj -c Release -r win-x64 --self-contained true -o publish/Focus
 
+      - name: Publish the service into the same folder
+        shell: pwsh
+        run: |
+          dotnet publish src/FocusApp.Service/FocusApp.Service.csproj -c Release -r win-x64 --self-contained true -o publish/service
+          Get-ChildItem publish/service -File | ForEach-Object {
+            $dest = Join-Path publish/Focus $_.Name
+            if (-not (Test-Path $dest)) { Copy-Item $_.FullName $dest }
+          }
+          Copy-Item publish/service/FocusService.exe publish/Focus/FocusService.exe -Force
+          Copy-Item publish/service/FocusService.dll publish/Focus/FocusService.dll -Force
+          Copy-Item publish/service/FocusService.deps.json publish/Focus/FocusService.deps.json -Force
+          if (Test-Path publish/service/FocusService.runtimeconfig.json) {
+            Copy-Item publish/service/FocusService.runtimeconfig.json publish/Focus/FocusService.runtimeconfig.json -Force
+          }
+
       - name: Zip the app
         shell: pwsh
         run: Compress-Archive -Path publish/Focus -DestinationPath Focus-win-x64.zip

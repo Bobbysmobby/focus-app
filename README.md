@@ -1,6 +1,6 @@
 # Focus
 
-Focus is a Windows app that turns the screen gray, then lets chosen apps and Chrome sites stay in colour. This is the first test version. It does not block apps or websites yet.
+Focus turns the screen gray, then lets chosen apps and Chrome sites stay in colour. It also closes apps you mark as blocked, and it closes every web browser except Chrome. Website filtering comes later.
 
 It is for one person, on Windows 10 or Windows 11. The download is not signed, so Windows shows an “unknown publisher” warning the first time it runs.
 
@@ -20,19 +20,35 @@ Closing the window does not quit. Focus keeps running. To stop it and put normal
 
 “Start Focus when I sign in” is on the first time you run it. After a restart, sign in and Focus should set the colour again without you opening it. The window stays hidden; use the tray icon. Uncheck the box if you only wanted a one-off test. If you move the folder later, run `Focus.exe` once from the new place so the sign-in shortcut points at it.
 
+## Upgrade from the first test build
+
+1. Right-click the Focus icon by the clock and choose **Quit and restore colour**.
+2. Download the new zip from the successful GitHub Actions run (the **Focus-win-x64** artifact).
+3. Unzip it over the old folder, or into a new folder such as `Documents\Focus`.
+4. Double-click `Focus.exe`. If Windows warns you, choose **More info**, then **Run anyway**.
+5. Click **Turn on app blocking** and approve the Windows permission question. You only do this once.
+6. The window should say app blocking is on.
+
+To stop closing apps, click **Turn off app blocking** and approve Windows again. That removes the background service. The colour controls keep working.
+
 ## What this version does
 
 - Watches which app is in front and switches the whole screen between colour and gray. Unknown apps are gray.
-- You can put an app on the colour list, on a gray list, or on a blocked list. **Blocked does not close the app yet.** It only stays gray, so the list can be tried.
+- You can put an app on the colour list, on a gray list, or on a blocked list. Blocked apps are closed when app blocking is on.
 - In **Chrome**, it reads the address bar and keeps only the site name (for example `docs.google.com`). That name is shown in the window and then forgotten. It is not saved and not written to the log. If the address cannot be read, the screen stays gray.
-- Other browsers stay gray. Later, those browsers will be blocked. Chrome’s colour depends on the site, not on adding `chrome.exe` to the app list.
+- A background service, running as Windows itself, is told the moment a program starts and closes blocked ones immediately. It does not sit in a loop checking the process list.
+- **Edge, Firefox, Brave, Opera, Vivaldi, Tor, Arc, and the other common browsers are always closed**, including a renamed or copied copy that still has the original program name inside the file. Chrome is not closed.
+- Parts of Windows that quietly use a browser engine (the Edge WebView2 runtime, Settings, widgets) are left alone.
+- Each block shows a Windows notification with the app's name. If the same app keeps relaunching, the notification waits 30 seconds before it appears again. The app is still closed every time.
+- You can mark any other program **full colour**, **gray**, or **blocked** by picking a running program or choosing an `.exe`. A blocked program is remembered by its path, its file hash, and, when the file is signed, its publisher and original file name.
+- Other browsers stay gray on screen as well as being closed. Chrome’s colour depends on the site, not on adding `chrome.exe` to the app list.
 - **Right Ctrl + Right Shift** shows colour for 15 seconds. You can use it as often as you like. Pressing the keys again during those 15 seconds does not add time. A small number appears in the corner.
 - Two ways to make the screen gray, under **Method**:
   - **Magnification** is usually faster. It is on by default.
   - **Color Filters** uses the Windows accessibility colour filter. It can be steadier on an HDR screen. If Focus quits unexpectedly, this one can stay gray until you start Focus again or press Windows+Ctrl+C. Magnification drops back to colour if Focus quits.
 - **Compare speed** flickers the screen and shows how long each method took on your PC.
 
-Your lists are stored in `%AppData%\Focus\policy.json`. A short log, with no web addresses, is in `%LocalAppData%\Focus\logs\agent.log`.
+Your lists are stored in `%AppData%\Focus\policy.json`. The service keeps its own copy in `%ProgramData%\Focus\policy.json`. A short log, with no web addresses, is in `%LocalAppData%\Focus\logs\agent.log` and `%ProgramData%\Focus\logs\service.log`.
 
 ## What to check on your PC
 
@@ -47,7 +63,11 @@ Try these and note anything that feels slow, flickers, or stays the wrong colour
 - [ ] If the picture looks wrong or the screen flashes black, switch **Method** to **Color Filters** and try the video again. Then use **Compare speed** once and note the times.
 - [ ] In Chrome, open a normal site. The window should show the site name, not the full address. Add it to the colour list: that site in colour, another site gray.
 - [ ] Open a Chrome tab Focus cannot read (or a new tab). The screen should stay gray.
-- [ ] Edge or another browser should stay gray even if you try to add it.
+- [ ] Click **Turn on app blocking** and approve Windows. The window should say app blocking is on.
+- [ ] Block a normal program, then start it. It should close at once, with one notification. Starting it again immediately should close it without a pile of notifications.
+- [ ] Copy that program, rename the copy, and start the copy. It should still close.
+- [ ] Open Edge. It should close. Open Chrome. It should stay open.
+- [ ] Open Settings or the widgets board. Windows should keep working. Those use a browser engine in the background and must not be closed.
 - [ ] Press Right Ctrl and Right Shift. Colour for about 15 seconds, with a small countdown. Press them again during the 15 seconds: the countdown should not jump back up.
 - [ ] Sign out and back in, with “Start Focus when I sign in” checked. After sign-in the screen should match whatever is in front, without you opening the window.
 
@@ -55,8 +75,6 @@ Try these and note anything that feels slow, flickers, or stays the wrong colour
 
 These are planned, and the lists and the decision order already have a place for them:
 
-- Closing blocked apps, with a Windows notification each time. Blocking will be always on, not only during a focus session.
-- Blocking every browser except Chrome.
 - Blocking websites. If that filter later breaks, browsing should keep working (fail open) rather than cut the internet.
 - A one-hour colour button, limited to 2 uses a day, that survives restarts.
 - Strict focus sessions of 2, 4, 8, or 12 hours, with protection against changing the clock.
@@ -70,9 +88,9 @@ Right-click the Focus icon and choose **Quit and restore colour**. If Focus is n
 
 | Piece | What it is in this version |
 | --- | --- |
-| `Focus.exe` | The tray app you run. It watches the front window, reads Chrome’s address bar, and switches gray on or off. |
-| `FocusApp.Core` | The rules and the 15-second timer. Tested without Windows. |
-| `FocusService` | A Windows service skeleton. Do not install it. Later it will own blocking, sessions, and protected settings. |
+| `Focus.exe` | The tray app you run. It watches the front window, reads Chrome’s address bar, switches gray on or off, and asks Windows once for permission to install blocking. |
+| `FocusApp.Core` | The rules, the 15-second timer, and the decision of which apps to close. Tested without Windows. |
+| `FocusService.exe` | The background service. After you turn on app blocking, Windows starts it and it closes blocked apps. |
 | `FocusDashboard` | A placeholder window. The real dashboard comes later. |
 
 The screen is never covered with a gray overlay. Windows itself tints the whole desktop. That is why every monitor changes at once, and why a video that does not go through the desktop compositor might not change.

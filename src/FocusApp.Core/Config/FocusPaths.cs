@@ -11,4 +11,14 @@ public static class FocusPaths
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Focus",
         "logs");
+
+    public static string ServicePolicyFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "Focus",
+        "policy.json");
+
+    public static string ServiceLogDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "Focus",
+        "logs");
 }
