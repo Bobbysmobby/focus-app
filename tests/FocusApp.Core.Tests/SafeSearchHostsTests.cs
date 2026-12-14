@@ -54,6 +54,32 @@ public class SafeSearchHostsTests
     }
 
     [Fact]
+    public void A_cname_answer_always_carries_addresses()
+    {
+        var google = System.Net.IPAddress.Parse("216.239.38.120");
+        var google6 = System.Net.IPAddress.Parse("2001:4860:4802:32::78");
+        var query = DnsWire.BuildQuery(0x4321, "www.google.com");
+        var answer = DnsWire.Alias(query, "forcesafesearch.google.com", [google, google6]);
+
+        Assert.NotEmpty(answer);
+        Assert.Equal("forcesafesearch.google.com", DnsWire.FirstAliasTarget(answer));
+        Assert.Contains(google, DnsWire.ReadAddresses(answer));
+        Assert.Contains(google6, DnsWire.ReadAddresses(answer));
+        Assert.True(((answer[6] << 8) | answer[7]) >= 2);
+
+        var youtube = DnsWire.BuildQuery(0x4321, "www.youtube.com", 28);
+        var youtubeAnswer = DnsWire.Alias(youtube, "restrict.youtube.com", [google, google6]);
+        Assert.Contains(google6, DnsWire.ReadAddresses(youtubeAnswer));
+
+        var bing = DnsWire.BuildQuery(0x99, "www.bing.com");
+        var bingAnswer = DnsWire.Alias(bing, "strict.bing.com", SafeSearchHosts.KnownAddresses(SafeSearchHosts.BingTarget));
+        Assert.Contains(System.Net.IPAddress.Parse("150.171.27.16"), DnsWire.ReadAddresses(bingAnswer));
+
+        Assert.Empty(DnsWire.Alias(query, "forcesafesearch.google.com", []));
+        Assert.Empty(DnsWire.Alias(youtube, "restrict.youtube.com", [google]));
+    }
+
+    [Fact]
     public void Meta_ai_is_not_treated_as_a_search_lock()
     {
         var result = ContentFilter.Decide("meta.ai", null, new FilterSnapshot());

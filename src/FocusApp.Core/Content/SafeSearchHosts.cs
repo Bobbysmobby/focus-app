@@ -23,6 +23,34 @@ public static class SafeSearchHosts
             [BingTarget] = ["150.171.27.16", "150.171.28.16"],
         };
 
+    /// <summary>Addresses used when a SafeSearch CNAME must also carry A and AAAA records.</summary>
+    public static IReadOnlyList<System.Net.IPAddress> KnownAddresses(string target)
+    {
+        if (!AddressFallbacks.TryGetValue(target, out var texts))
+        {
+            return [];
+        }
+
+        var addresses = new List<System.Net.IPAddress>();
+        foreach (var text in texts)
+        {
+            if (System.Net.IPAddress.TryParse(text, out var address) && !address.IsIPv4MappedToIPv6)
+            {
+                addresses.Add(address);
+            }
+        }
+
+        return addresses;
+    }
+
+    private static readonly Dictionary<string, string[]> AddressFallbacks = new(StringComparer.Ordinal)
+    {
+        [GoogleTarget] = ["216.239.38.120", "2001:4860:4802:32::78"],
+        [YouTubeTarget] = ["216.239.38.120", "2001:4860:4802:32::78"],
+        [BingTarget] = ["150.171.27.16", "150.171.28.16", "2620:1ec:33:1::16", "2620:1ec:33::16"],
+        ["safe.duckduckgo.com"] = ["52.149.247.1"],
+    };
+
     private static readonly (string Name, string Target)[] Mappings =
     [
         ("google.com", GoogleTarget),

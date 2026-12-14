@@ -164,12 +164,14 @@ public class ContentFilterTests
     {
         var query = DnsWire.BuildQuery(0x1234, "www.google.com");
 
-        var alias = DnsWire.Alias(query, "forcesafesearch.google.com");
+        var alias = DnsWire.Alias(query, "forcesafesearch.google.com", [System.Net.IPAddress.Parse("216.239.38.120")]);
         var blocked = DnsWire.NameError(DnsWire.BuildQuery(0x1234, "pornhub.com"));
 
         Assert.Equal(0x12, alias[0]);
         Assert.Equal(0x34, alias[1]);
         Assert.Equal("forcesafesearch.google.com", DnsWire.FirstAliasTarget(alias));
+        Assert.Contains(System.Net.IPAddress.Parse("216.239.38.120"), DnsWire.ReadAddresses(alias));
+        Assert.True(((alias[6] << 8) | alias[7]) >= 2);
         Assert.Equal(0, DnsWire.ResponseCode(alias));
         Assert.Equal(3, DnsWire.ResponseCode(blocked));
     }
