@@ -91,7 +91,7 @@ This project is built and unit-tested without a Windows desktop, so the screen, 
 
 There is no Quit. Use the 15-second colour keys (Right Ctrl + Right Shift). If Focus is not running and the screen is still gray, the service should start it again after you sign in. If the colour filter itself is stuck and Focus is not running, press **Windows + Ctrl + C** once, or turn colour filters off in Settings, Accessibility, Colour filters. While Focus is running it will turn that filter back on.
 
-If site filtering itself breaks, or the local checker cannot look up ordinary sites, Focus puts the previous DNS settings back within about half a minute. Browsing stays open. That is fail-open. Microsoft, GitHub, Cursor, Google, Apple, and common download networks are never black-holed.
+If site filtering itself breaks, or the local checker cannot look up ordinary sites, Focus puts the previous DNS settings back within about half a minute. Browsing stays open. That is fail-open. Google, YouTube, and Bing search stay on their strict safe servers through the Windows hosts file even then. Microsoft, GitHub, Cursor, Apple, meta.ai, and common download networks are not pinned and are never black-holed.
 
 ## How the pieces fit
 

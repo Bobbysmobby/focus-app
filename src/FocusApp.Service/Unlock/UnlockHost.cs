@@ -239,6 +239,7 @@ internal sealed class UnlockHost : IDisposable
             }
 
             HostsGuard.RestoreIfChanged();
+            SafeSearchHostsUpdater.Ensure();
             _filter()?.Reapply();
             BrowserPolicies.Apply();
         }

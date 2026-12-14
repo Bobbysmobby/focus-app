@@ -63,6 +63,19 @@ public sealed class FocusServiceWorker : BackgroundService
         }
         finally
         {
+            if (File.Exists(FocusPaths.UninstallFlag))
+            {
+                SafeSearchHostsUpdater.Remove();
+                try
+                {
+                    File.Delete(FocusPaths.UninstallFlag);
+                }
+                catch
+                {
+                    // The uninstaller also removes the SafeSearch lines.
+                }
+            }
+
             _updates?.Dispose();
             _unlock?.Dispose();
             _agents?.Dispose();
