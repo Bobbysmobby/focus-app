@@ -122,6 +122,8 @@ internal sealed class SystemDns : IDisposable
         Restore();
     }
 
+    public static void FlushCache() => Run("ipconfig.exe", "/flushdns");
+
     public void Dispose() => Restore();
 
     private void OnNetwork(object? sender, EventArgs e)

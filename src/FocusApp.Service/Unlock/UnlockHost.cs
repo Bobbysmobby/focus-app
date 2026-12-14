@@ -239,9 +239,10 @@ internal sealed class UnlockHost : IDisposable
             }
 
             HostsGuard.RestoreIfChanged();
-            SafeSearchHostsUpdater.Ensure();
+            var youtube = YouTubeEnforcement.Shared;
+            SafeSearchHostsUpdater.Ensure(youtube);
             _filter()?.Reapply();
-            BrowserPolicies.Apply();
+            BrowserPolicies.Apply(youtube);
         }
         catch (Exception ex)
         {

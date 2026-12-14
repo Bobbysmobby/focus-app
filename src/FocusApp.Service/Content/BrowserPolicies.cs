@@ -9,12 +9,12 @@ namespace FocusApp.Service.Content;
 /// </summary>
 internal static class BrowserPolicies
 {
-    public static void Apply()
+    public static void Apply(YouTubeRestriction youtube)
     {
         try
         {
-            WriteChromium(@"SOFTWARE\Policies\Google\Chrome");
-            WriteChromium(@"SOFTWARE\Policies\Microsoft\Edge");
+            WriteChromium(@"SOFTWARE\Policies\Google\Chrome", youtube);
+            WriteChromium(@"SOFTWARE\Policies\Microsoft\Edge", youtube);
             WriteFirefox();
         }
         catch (Exception ex)
@@ -23,7 +23,7 @@ internal static class BrowserPolicies
         }
     }
 
-    private static void WriteChromium(string path)
+    private static void WriteChromium(string path, YouTubeRestriction youtube)
     {
         using var key = Registry.LocalMachine.CreateSubKey(path, writable: true);
         if (key is null)
@@ -35,7 +35,7 @@ internal static class BrowserPolicies
         key.SetValue("IncognitoModeAvailability", 1, RegistryValueKind.DWord);
         key.SetValue("BrowserGuestModeEnabled", 0, RegistryValueKind.DWord);
         key.SetValue("ForceGoogleSafeSearch", 1, RegistryValueKind.DWord);
-        key.SetValue("ForceYouTubeRestrict", SafeSearch.YouTubeRestrictMode, RegistryValueKind.DWord);
+        key.SetValue("ForceYouTubeRestrict", YouTubeSchedule.PolicyValue(youtube), RegistryValueKind.DWord);
     }
 
     private static void WriteFirefox()

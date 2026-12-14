@@ -21,14 +21,15 @@ internal sealed class FilterHost : IDisposable
     private bool _hadCache;
     private bool _hijacked;
     private DateTime _retryAt = DateTime.MinValue;
+    private YouTubeEnforcement? _youtube;
 
     public FilterHost(ControlPipe pipe) => _pipe = pipe;
 
     public bool Start(PolicyDocument policy)
     {
         _state.SetPolicy(policy);
-        SafeSearchHostsUpdater.Ensure();
-        BrowserPolicies.Apply();
+        _youtube = new YouTubeEnforcement(_state);
+        _youtube.Start();
         _hadCache = ListUpdater.TryLoadCache(_state);
         _listener = new DnsListener(_state, OnBlocked, OnFamilyFallback);
         if (!_listener.Start())
@@ -56,8 +57,8 @@ internal sealed class FilterHost : IDisposable
         }
 
         _health = new Timer(_ => Health(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
-        BrowserPolicies.Apply();
-        _policies = new Timer(_ => BrowserPolicies.Apply(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10));
+        YouTubeEnforcement.Reassert();
+        _policies = new Timer(_ => YouTubeEnforcement.Reassert(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10));
         _ = Task.Run(() => Refresh(_cancel.Token));
         _lists = new Timer(_ => _ = Refresh(_cancel.Token), null, TimeSpan.FromHours(6), TimeSpan.FromHours(6));
         ServiceLog.Write(policy.UseFamilyDns
@@ -96,6 +97,7 @@ internal sealed class FilterHost : IDisposable
         _lists?.Dispose();
         _policies?.Dispose();
         _health?.Dispose();
+        _youtube?.Dispose();
         _listener?.Dispose();
         _systemDns?.Restore();
     }
@@ -128,8 +130,7 @@ internal sealed class FilterHost : IDisposable
 
         try
         {
-            SafeSearchHostsUpdater.Ensure();
-            BrowserPolicies.Apply();
+            YouTubeEnforcement.Reassert();
             if (!_hijacked)
             {
                 if (DateTime.UtcNow < _retryAt)

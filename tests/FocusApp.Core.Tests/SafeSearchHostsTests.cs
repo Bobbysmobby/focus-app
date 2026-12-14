@@ -12,13 +12,12 @@ public class SafeSearchHostsTests
         Assert.Contains("216.239.38.120 www.google.com", block, StringComparison.Ordinal);
         Assert.Contains("216.239.38.120 google.com.sg", block, StringComparison.Ordinal);
         Assert.Contains("216.239.38.120 www.google.com.sg", block, StringComparison.Ordinal);
-        Assert.Contains("216.239.38.119 www.youtube.com", block, StringComparison.Ordinal);
-        Assert.Contains("216.239.38.119 m.youtube.com", block, StringComparison.Ordinal);
-        Assert.Contains("216.239.38.119 youtube.googleapis.com", block, StringComparison.Ordinal);
-        Assert.Contains("216.239.38.119 youtubei.googleapis.com", block, StringComparison.Ordinal);
-        Assert.Contains("216.239.38.119 www.youtube-nocookie.com", block, StringComparison.Ordinal);
-        Assert.DoesNotContain("216.239.38.120 www.youtube.com", block, StringComparison.Ordinal);
-        Assert.DoesNotContain("restrict.youtube.com", block, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 www.youtube.com", block, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 m.youtube.com", block, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 youtube.googleapis.com", block, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 youtubei.googleapis.com", block, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 www.youtube-nocookie.com", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("216.239.38.119", block, StringComparison.Ordinal);
         Assert.Contains("150.171.27.16 www.bing.com", block, StringComparison.Ordinal);
         Assert.DoesNotContain("meta.ai", block, StringComparison.Ordinal);
         Assert.DoesNotContain("googlevideo.com", block, StringComparison.Ordinal);
@@ -33,7 +32,7 @@ public class SafeSearchHostsTests
         var block = SafeSearchHosts.Render(new Dictionary<string, IReadOnlyList<string>>
         {
             [SafeSearchHosts.GoogleTarget] = ["203.0.113.10"],
-            [SafeSearchHosts.YouTubeTarget] = ["203.0.113.20"],
+            [SafeSearchHosts.YouTubeStrictTarget] = ["203.0.113.20"],
             [SafeSearchHosts.BingTarget] = ["203.0.113.30"],
         });
 
@@ -72,7 +71,7 @@ public class SafeSearchHostsTests
             216.239.38.120 www.youtube-nocookie.com # Focus SafeSearch
             """;
 
-        var merged = SafeSearchHosts.Merge(older, SafeSearchHosts.Render(null));
+        var merged = SafeSearchHosts.Merge(older, SafeSearchHosts.Render(null, YouTubeRestriction.Moderate));
 
         Assert.Contains("216.239.38.120 www.google.com", merged, StringComparison.Ordinal);
         Assert.Contains("216.239.38.119 www.youtube.com", merged, StringComparison.Ordinal);
@@ -86,6 +85,13 @@ public class SafeSearchHostsTests
         Assert.DoesNotContain("restrict.youtube.com", merged, StringComparison.Ordinal);
         Assert.Equal(1, Count(merged, "# Focus SafeSearch begin"));
         Assert.Contains("127.0.0.1 localhost", merged, StringComparison.Ordinal);
+
+        var weekday = SafeSearchHosts.Merge(merged, SafeSearchHosts.Render(null, YouTubeRestriction.Strict));
+        Assert.Contains("216.239.38.120 www.youtube.com", weekday, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 www.youtube-nocookie.com", weekday, StringComparison.Ordinal);
+        Assert.DoesNotContain("216.239.38.119", weekday, StringComparison.Ordinal);
+        Assert.Contains("216.239.38.120 www.google.com", weekday, StringComparison.Ordinal);
+        Assert.Contains("150.171.27.16 www.bing.com", weekday, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -108,10 +114,20 @@ public class SafeSearchHostsTests
 
         var youtubeA = DnsWire.BuildQuery(0x4321, "www.youtube.com");
         var moderate = System.Net.IPAddress.Parse("216.239.38.119");
-        var moderateAnswer = DnsWire.Alias(youtubeA, SafeSearchHosts.YouTubeTarget, SafeSearchHosts.KnownAddresses(SafeSearchHosts.YouTubeTarget));
+        var moderateAnswer = DnsWire.Alias(
+            youtubeA,
+            SafeSearchHosts.YouTubeModerateTarget,
+            SafeSearchHosts.KnownAddresses(SafeSearchHosts.YouTubeModerateTarget));
         Assert.Contains(moderate, DnsWire.ReadAddresses(moderateAnswer));
         Assert.DoesNotContain(google, DnsWire.ReadAddresses(moderateAnswer));
         Assert.True(((moderateAnswer[6] << 8) | moderateAnswer[7]) >= 2);
+
+        var strictAnswer = DnsWire.Alias(
+            youtubeA,
+            SafeSearchHosts.YouTubeStrictTarget,
+            SafeSearchHosts.KnownAddresses(SafeSearchHosts.YouTubeStrictTarget));
+        Assert.Contains(google, DnsWire.ReadAddresses(strictAnswer));
+        Assert.True(((strictAnswer[6] << 8) | strictAnswer[7]) >= 2);
 
         var bing = DnsWire.BuildQuery(0x99, "www.bing.com");
         var bingAnswer = DnsWire.Alias(bing, "strict.bing.com", SafeSearchHosts.KnownAddresses(SafeSearchHosts.BingTarget));
