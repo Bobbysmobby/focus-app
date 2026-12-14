@@ -246,10 +246,55 @@ internal sealed class DnsListener : IDisposable
 
         if (decision.Action == ContentAction.Rewrite && !string.IsNullOrWhiteSpace(decision.RewriteTarget))
         {
-            return DnsWire.Alias(query, decision.RewriteTarget);
+            var synthesized = DnsWire.Alias(query, decision.RewriteTarget, AddressesFor(decision.RewriteTarget));
+            if (synthesized.Length > 0)
+            {
+                return synthesized;
+            }
+
+            // A CNAME with no address does not resolve on Windows. Use the upstream reply as-is.
+            return Forward(query);
         }
 
         return Forward(query);
+    }
+
+    private List<IPAddress> AddressesFor(string target)
+    {
+        var found = new List<IPAddress>();
+        Collect(target, 1, found);
+        Collect(target, 28, found);
+        foreach (var known in SafeSearchHosts.KnownAddresses(target))
+        {
+            if (!found.Any(address => address.Equals(known)))
+            {
+                var haveFamily = found.Any(address => address.AddressFamily == known.AddressFamily);
+                if (!haveFamily)
+                {
+                    found.Add(known);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private void Collect(string name, ushort type, List<IPAddress> into)
+    {
+        var query = DnsWire.BuildQuery(0x5101, name, type);
+        var response = Forward(query);
+        if (response.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var address in DnsWire.ReadAddresses(response))
+        {
+            if (!address.IsIPv4MappedToIPv6 && !into.Any(existing => existing.Equals(address)))
+            {
+                into.Add(address);
+            }
+        }
     }
 
     private byte[] Forward(byte[] query)

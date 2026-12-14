@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -20,9 +22,10 @@ internal sealed class SelfUpdate : IDisposable
     private readonly ControlPipe _pipe;
     private readonly AgentSupervisor _agents;
     private readonly CancellationTokenSource _cancel = new();
-    private Timer? _timer;
     private int _running;
+    private int _networkGeneration;
     private string? _notice;
+    private volatile bool _launched;
 
     public SelfUpdate(ControlPipe pipe, AgentSupervisor agents)
     {
@@ -34,26 +37,61 @@ internal sealed class SelfUpdate : IDisposable
     {
         Announce();
         TryDeleteDirectory(FocusPaths.UpdateDirectory);
-        _ = Task.Run(async () =>
+        NetworkChange.NetworkAddressChanged += OnNetwork;
+        _ = Task.Run(RetryLoop);
+    }
+
+    public void Dispose()
+    {
+        NetworkChange.NetworkAddressChanged -= OnNetwork;
+        _cancel.Cancel();
+    }
+
+    private async Task RetryLoop()
+    {
+        var attempt = 0;
+        while (!_cancel.IsCancellationRequested && !_launched)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(20), _cancel.Token);
+                await Task.Delay(UpdateSchedule.NextDelay(attempt), _cancel.Token);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
 
-            await Check();
-        });
-        _timer = new Timer(_ => _ = Check(), null, TimeSpan.FromHours(4), TimeSpan.FromHours(4));
+            if (await Check())
+            {
+                return;
+            }
+
+            attempt++;
+        }
     }
 
-    public void Dispose()
+    private void OnNetwork(object? sender, EventArgs e)
     {
-        _cancel.Cancel();
-        _timer?.Dispose();
+        var generation = Interlocked.Increment(ref _networkGeneration);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(15), _cancel.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (generation != Volatile.Read(ref _networkGeneration) || _launched)
+            {
+                return;
+            }
+
+            ServiceLog.Write("Update check started after a network change.");
+            await Check();
+        });
     }
 
     private void Announce()
@@ -102,17 +140,22 @@ internal sealed class SelfUpdate : IDisposable
         }
     }
 
-    private async Task Check()
+    private async Task<bool> Check()
     {
-        if (_cancel.IsCancellationRequested || Interlocked.Exchange(ref _running, 1) == 1)
+        if (_cancel.IsCancellationRequested || _launched || Interlocked.Exchange(ref _running, 1) == 1)
         {
-            return;
+            return _launched;
         }
 
         var launched = false;
         try
         {
+            ServiceLog.Write("Update check started.");
             launched = await TryUpdate();
+            if (launched)
+            {
+                _launched = true;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -132,6 +175,8 @@ internal sealed class SelfUpdate : IDisposable
 
             Interlocked.Exchange(ref _running, 0);
         }
+
+        return launched;
     }
 
     private async Task<bool> TryUpdate()
@@ -149,6 +194,11 @@ internal sealed class SelfUpdate : IDisposable
 
         if (!UpdatePlan.TryOffer(json, UpdatePlan.CurrentVersion(), out var offer))
         {
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                ServiceLog.Write("Update check: this copy is already current.");
+            }
+
             return false;
         }
 
@@ -255,10 +305,16 @@ internal sealed class SelfUpdate : IDisposable
         using var response = await client.SendAsync(request);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
+            ServiceLog.Write("Update check: GitHub did not show a release.");
             return "";
         }
 
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            ServiceLog.Write("Update check failed (HTTP " + (int)response.StatusCode + "). The current version stays.");
+            return "";
+        }
+
         return await response.Content.ReadAsStringAsync();
     }
 
@@ -347,10 +403,10 @@ internal sealed class SelfUpdate : IDisposable
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             ConnectCallback = async (context, token) =>
             {
-                var ip = await DirectDns.Resolve(context.DnsEndPoint.Host, token);
+                var ip = await ResolveForUpdate(context.DnsEndPoint.Host, token);
                 if (ip is null)
                 {
-                    throw new HttpRequestException("Focus could not look up a host without the local DNS filter.");
+                    throw new HttpRequestException("Focus could not look up a host for the update.");
                 }
 
                 var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
@@ -361,6 +417,33 @@ internal sealed class SelfUpdate : IDisposable
         var client = new HttpClient(handler) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Focus");
         return client;
+    }
+
+    private static async Task<IPAddress?> ResolveForUpdate(string host, CancellationToken token)
+    {
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            return literal;
+        }
+
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(3));
+            var entries = await Dns.GetHostAddressesAsync(host, limit.Token);
+            var ordinary = entries.FirstOrDefault(address =>
+                address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address));
+            if (ordinary is not null)
+            {
+                return ordinary;
+            }
+        }
+        catch
+        {
+            // The network DNS is down or still pointing at a filter that is not answering.
+        }
+
+        return await DirectDns.Resolve(host, token);
     }
 
     private static bool StopUserCopies()
