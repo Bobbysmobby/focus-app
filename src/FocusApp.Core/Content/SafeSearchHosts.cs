@@ -1,8 +1,9 @@
 namespace FocusApp.Core.Content;
 
 /// <summary>
-/// Hosts-file lines that send search to the strict SafeSearch servers.
-/// They stay in place when the DNS filter steps aside. Video servers and other sites are not listed.
+/// Hosts-file lines that send search to the locked SafeSearch servers.
+/// YouTube is pinned to moderate Restricted Mode. The lines stay in place when the DNS filter steps aside.
+/// Video servers and other sites are not listed.
 /// </summary>
 public static class SafeSearchHosts
 {
@@ -10,7 +11,7 @@ public static class SafeSearchHosts
     public const string End = "# Focus SafeSearch end";
 
     public const string GoogleTarget = "forcesafesearch.google.com";
-    public const string YouTubeTarget = "restrict.youtube.com";
+    public const string YouTubeTarget = "restrictmoderate.youtube.com";
     public const string BingTarget = "strict.bing.com";
 
     public static IReadOnlyList<string> Targets { get; } = [GoogleTarget, YouTubeTarget, BingTarget];
@@ -19,7 +20,7 @@ public static class SafeSearchHosts
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             [GoogleTarget] = ["216.239.38.120"],
-            [YouTubeTarget] = ["216.239.38.120"],
+            [YouTubeTarget] = ["216.239.38.119"],
             [BingTarget] = ["150.171.27.16", "150.171.28.16"],
         };
 
@@ -46,7 +47,7 @@ public static class SafeSearchHosts
     private static readonly Dictionary<string, string[]> AddressFallbacks = new(StringComparer.Ordinal)
     {
         [GoogleTarget] = ["216.239.38.120", "2001:4860:4802:32::78"],
-        [YouTubeTarget] = ["216.239.38.120", "2001:4860:4802:32::78"],
+        [YouTubeTarget] = ["216.239.38.119"],
         [BingTarget] = ["150.171.27.16", "150.171.28.16", "2620:1ec:33:1::16", "2620:1ec:33::16"],
         ["safe.duckduckgo.com"] = ["52.149.247.1"],
     };
@@ -72,6 +73,7 @@ public static class SafeSearchHosts
         ("m.youtube.com", YouTubeTarget),
         ("youtube.googleapis.com", YouTubeTarget),
         ("youtubei.googleapis.com", YouTubeTarget),
+        ("www.youtube-nocookie.com", YouTubeTarget),
         ("www.bing.com", BingTarget),
         ("bing.com", BingTarget),
     ];

@@ -1,3 +1,4 @@
+using FocusApp.Core.Content;
 using Microsoft.Win32;
 
 namespace FocusApp.Service.Content;
@@ -34,7 +35,7 @@ internal static class BrowserPolicies
         key.SetValue("IncognitoModeAvailability", 1, RegistryValueKind.DWord);
         key.SetValue("BrowserGuestModeEnabled", 0, RegistryValueKind.DWord);
         key.SetValue("ForceGoogleSafeSearch", 1, RegistryValueKind.DWord);
-        key.SetValue("ForceYouTubeRestrict", 2, RegistryValueKind.DWord);
+        key.SetValue("ForceYouTubeRestrict", SafeSearch.YouTubeRestrictMode, RegistryValueKind.DWord);
     }
 
     private static void WriteFirefox()

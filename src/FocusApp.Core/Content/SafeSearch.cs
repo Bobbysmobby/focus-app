@@ -14,11 +14,14 @@ public readonly record struct SafeSearchDecision(SafeSearchKind Kind, string? Ta
 
 /// <summary>
 /// Search that can be locked is rewritten to the engine's strict host.
-/// Search that cannot be locked is blocked. Mail, maps, and video CDNs are left alone
-/// so ordinary YouTube playback and Google Docs keep working.
+/// YouTube is rewritten to moderate Restricted Mode. Search that cannot be locked is blocked.
+/// Mail, maps, and video CDNs are left alone so ordinary YouTube playback and Google Docs keep working.
 /// </summary>
 public static class SafeSearch
 {
+    /// <summary>Chrome and Edge ForceYouTubeRestrict. 1 is moderate Restricted Mode. 2 would be strict.</summary>
+    public const int YouTubeRestrictMode = 1;
+
     private static readonly HashSet<string> Countries = new(StringComparer.Ordinal)
     {
         "ac", "ad", "ae", "af", "ag", "ai", "al", "am", "ao", "ar", "as", "at", "au", "aw", "ax", "az",
@@ -58,7 +61,7 @@ public static class SafeSearch
     {
         var name = Normalize(host);
         if (name.Length == 0
-            || name is "forcesafesearch.google.com" or "strict.bing.com" or "safe.duckduckgo.com" or "restrict.youtube.com")
+            || name is "forcesafesearch.google.com" or "strict.bing.com" or "safe.duckduckgo.com" or "restrict.youtube.com" or "restrictmoderate.youtube.com")
         {
             return SafeSearchDecision.None;
         }
@@ -80,7 +83,7 @@ public static class SafeSearch
 
         if (YouTubeHosts.Contains(name))
         {
-            return new SafeSearchDecision(SafeSearchKind.Rewrite, "restrict.youtube.com", "youtube");
+            return new SafeSearchDecision(SafeSearchKind.Rewrite, SafeSearchHosts.YouTubeTarget, "youtube");
         }
 
         return SafeSearchDecision.None;

@@ -26,8 +26,11 @@ public class ContentFilterTests
     [InlineData("images.google.com", "forcesafesearch.google.com")]
     [InlineData("www.bing.com", "strict.bing.com")]
     [InlineData("duckduckgo.com", "safe.duckduckgo.com")]
-    [InlineData("www.youtube.com", "restrict.youtube.com")]
-    [InlineData("m.youtube.com", "restrict.youtube.com")]
+    [InlineData("www.youtube.com", "restrictmoderate.youtube.com")]
+    [InlineData("m.youtube.com", "restrictmoderate.youtube.com")]
+    [InlineData("youtube.googleapis.com", "restrictmoderate.youtube.com")]
+    [InlineData("youtubei.googleapis.com", "restrictmoderate.youtube.com")]
+    [InlineData("www.youtube-nocookie.com", "restrictmoderate.youtube.com")]
     public void Search_that_can_be_locked_is_rewritten(string host, string target)
     {
         var result = ContentFilter.Decide(host, null, Open());
@@ -54,6 +57,7 @@ public class ContentFilterTests
     [InlineData("strict.bing.com")]
     [InlineData("safe.duckduckgo.com")]
     [InlineData("restrict.youtube.com")]
+    [InlineData("restrictmoderate.youtube.com")]
     [InlineData("192.168.1.20")]
     [InlineData("127.0.0.1")]
     [InlineData("10.0.0.4")]
@@ -174,6 +178,7 @@ public class ContentFilterTests
         Assert.True(((alias[6] << 8) | alias[7]) >= 2);
         Assert.Equal(0, DnsWire.ResponseCode(alias));
         Assert.Equal(3, DnsWire.ResponseCode(blocked));
+        Assert.Equal(1, SafeSearch.YouTubeRestrictMode);
     }
 
     [Fact]
