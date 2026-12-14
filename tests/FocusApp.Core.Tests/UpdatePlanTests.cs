@@ -98,6 +98,15 @@ public class UpdatePlanTests
     }
 
     [Fact]
+    public void The_first_update_check_is_soon_after_start_and_retries_do_not_wait_hours()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(20), UpdateSchedule.NextDelay(0));
+        Assert.Equal(TimeSpan.FromMinutes(1), UpdateSchedule.NextDelay(1));
+        Assert.Equal(TimeSpan.FromMinutes(2), UpdateSchedule.NextDelay(2));
+        Assert.Equal(TimeSpan.FromHours(4), UpdateSchedule.NextDelay(8));
+    }
+
+    [Fact]
     public void Doh_json_yields_the_first_ipv4_address()
     {
         const string json = """

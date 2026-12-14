@@ -101,6 +101,18 @@ begin
   end;
 end;
 
+procedure StopFocus;
+var
+  ResultCode: Integer;
+begin
+  { Stop the service first so it cannot start Focus.exe again, then close any copy still open.
+    This does not delete settings or a 24-hour wait. There is still no Quit in the window. }
+  Exec('sc.exe', 'stop Focus', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1500);
+  Exec('taskkill.exe', '/F /IM Focus.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+end;
+
 function InitializeSetup(): Boolean;
 var
   Installed: String;
@@ -114,16 +126,15 @@ begin
       if not WizardSilent then
         MsgBox('Focus ' + Installed + ' is already installed. Setup will not replace it with this copy.', mbInformation, MB_OK);
       Result := False;
+      Exit;
     end;
   end;
+  StopFocus;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
 begin
-  { The previous build's service may still have Focus.exe open. }
-  Exec('sc.exe', 'stop Focus', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  StopFocus;
   Result := '';
 end;
 
