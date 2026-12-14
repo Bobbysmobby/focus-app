@@ -27,6 +27,8 @@ internal sealed class FilterHost : IDisposable
     public bool Start(PolicyDocument policy)
     {
         _state.SetPolicy(policy);
+        SafeSearchHostsUpdater.Ensure();
+        BrowserPolicies.Apply();
         _hadCache = ListUpdater.TryLoadCache(_state);
         _listener = new DnsListener(_state, OnBlocked, OnFamilyFallback);
         if (!_listener.Start())
@@ -35,7 +37,7 @@ internal sealed class FilterHost : IDisposable
             _listener.Dispose();
             _listener = null;
             Notice("Content filter paused");
-            ServiceLog.Write("Content filter is off. Browsing was left open.");
+            ServiceLog.Write("Fail-open: the site filter could not start. Browsing was left open. SafeSearch hosts and browser policies stay on.");
             return false;
         }
 
@@ -46,7 +48,7 @@ internal sealed class FilterHost : IDisposable
             _retryAt = DateTime.UtcNow.AddMinutes(5);
             _systemDns.FailOpen();
             Notice("Content filter paused");
-            ServiceLog.Write("Site filter did not answer a test lookup. Browsing was left open.");
+            ServiceLog.Write("Fail-open: a test lookup failed at startup. System DNS was restored. SafeSearch hosts and browser policies stay on.");
         }
         else
         {
@@ -126,6 +128,8 @@ internal sealed class FilterHost : IDisposable
 
         try
         {
+            SafeSearchHostsUpdater.Ensure();
+            BrowserPolicies.Apply();
             if (!_hijacked)
             {
                 if (DateTime.UtcNow < _retryAt)
@@ -136,11 +140,11 @@ internal sealed class FilterHost : IDisposable
                 if (_listener.IPv4Ready && _systemDns.Apply(_listener.IPv6Ready) && ProbeLocal())
                 {
                     _hijacked = true;
-                    ServiceLog.Write("Site filter is answering again.");
+                    ServiceLog.Write("Recovered: the site filter is answering. System DNS points at Focus again.");
                     return;
                 }
 
-                _systemDns.FailOpen();
+                _systemDns.FailOpen(alreadyOpen: true);
                 _retryAt = DateTime.UtcNow.AddMinutes(5);
                 return;
             }
@@ -154,12 +158,13 @@ internal sealed class FilterHost : IDisposable
             _retryAt = DateTime.UtcNow.AddMinutes(5);
             _systemDns.FailOpen();
             Notice("Content filter paused");
+            ServiceLog.Write("Fail-open: ordinary names stopped resolving. System DNS was restored. SafeSearch hosts and browser policies stay on.");
         }
         catch (Exception ex)
         {
-            ServiceLog.Write("DNS health check failed: " + ex.GetType().Name);
+            ServiceLog.Write("Fail-open: DNS health check failed (" + ex.GetType().Name + "). System DNS was restored. SafeSearch hosts and browser policies stay on.");
             _hijacked = false;
-            _systemDns.FailOpen();
+            _systemDns.FailOpen(alreadyOpen: true);
             _retryAt = DateTime.UtcNow.AddMinutes(5);
         }
     }

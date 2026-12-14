@@ -1,4 +1,5 @@
 using FocusApp.Core.Config;
+using FocusApp.Core.Content;
 
 namespace FocusApp.Service.Unlock;
 
@@ -15,7 +16,8 @@ internal static class HostsGuard
             }
 
             Directory.CreateDirectory(FocusPaths.ServiceDataDirectory);
-            File.Copy(hosts, FocusPaths.HostsSnapshotFile, overwrite: false);
+            var bare = SafeSearchHosts.Remove(File.ReadAllText(hosts));
+            File.WriteAllText(FocusPaths.HostsSnapshotFile, bare);
         }
         catch (Exception ex)
         {
@@ -33,14 +35,14 @@ internal static class HostsGuard
                 return;
             }
 
-            var current = File.ReadAllBytes(hosts);
-            var snapshot = File.ReadAllBytes(FocusPaths.HostsSnapshotFile);
-            if (current.AsSpan().SequenceEqual(snapshot))
+            var current = SafeSearchHosts.Remove(File.ReadAllText(hosts)).Trim();
+            var snapshot = SafeSearchHosts.Remove(File.ReadAllText(FocusPaths.HostsSnapshotFile)).Trim();
+            if (string.Equals(current, snapshot, StringComparison.Ordinal))
             {
                 return;
             }
 
-            File.WriteAllBytes(hosts, snapshot);
+            File.WriteAllText(hosts, snapshot);
             ServiceLog.Write("The hosts file was changed and has been put back.");
         }
         catch (Exception ex)

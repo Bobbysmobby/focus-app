@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using FocusApp.Core.Config;
+using FocusApp.Service.Content;
 using Microsoft.Win32;
 
 namespace FocusApp.Agent.Native;
@@ -36,8 +38,19 @@ internal static class ServiceInstall
 
     public static int Uninstall()
     {
+        try
+        {
+            Directory.CreateDirectory(FocusPaths.ServiceDataDirectory);
+            File.WriteAllText(FocusPaths.UninstallFlag, "1");
+        }
+        catch
+        {
+            // The service removes the SafeSearch lines itself when it can see this file.
+        }
+
         Run("sc.exe", "stop Focus");
         Thread.Sleep(500);
+        SafeSearchHostsUpdater.Remove();
         return Run("sc.exe", "delete Focus");
     }
 

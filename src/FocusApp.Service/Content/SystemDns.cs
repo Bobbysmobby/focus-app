@@ -106,9 +106,11 @@ internal sealed class SystemDns : IDisposable
         ServiceLog.Write("System DNS was restored.");
     }
 
-    public void FailOpen()
+    public void FailOpen(bool alreadyOpen = false)
     {
-        ServiceLog.Write("The site filter is not answering. DNS was put back so the internet stays open.");
+        ServiceLog.Write(alreadyOpen
+            ? "Fail-open: the site filter is still not answering. System DNS stays with the network."
+            : "Fail-open: the site filter is not answering. System DNS was restored.");
         if (!_applied)
         {
             RestoreAdapters();
