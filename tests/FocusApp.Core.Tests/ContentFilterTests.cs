@@ -28,6 +28,9 @@ public class ContentFilterTests
     [InlineData("duckduckgo.com", "safe.duckduckgo.com")]
     [InlineData("www.youtube.com", "restrict.youtube.com")]
     [InlineData("m.youtube.com", "restrict.youtube.com")]
+    [InlineData("youtube.googleapis.com", "restrict.youtube.com")]
+    [InlineData("youtubei.googleapis.com", "restrict.youtube.com")]
+    [InlineData("www.youtube-nocookie.com", "restrict.youtube.com")]
     public void Search_that_can_be_locked_is_rewritten(string host, string target)
     {
         var result = ContentFilter.Decide(host, null, Open());
@@ -54,6 +57,7 @@ public class ContentFilterTests
     [InlineData("strict.bing.com")]
     [InlineData("safe.duckduckgo.com")]
     [InlineData("restrict.youtube.com")]
+    [InlineData("restrictmoderate.youtube.com")]
     [InlineData("192.168.1.20")]
     [InlineData("127.0.0.1")]
     [InlineData("10.0.0.4")]
@@ -174,6 +178,19 @@ public class ContentFilterTests
         Assert.True(((alias[6] << 8) | alias[7]) >= 2);
         Assert.Equal(0, DnsWire.ResponseCode(alias));
         Assert.Equal(3, DnsWire.ResponseCode(blocked));
+    }
+
+    [Fact]
+    public void Youtube_is_moderate_on_a_weekend_snapshot_and_strict_otherwise()
+    {
+        var weekend = new FilterSnapshot { YouTube = YouTubeRestriction.Moderate };
+        var weekday = new FilterSnapshot { YouTube = YouTubeRestriction.Strict };
+
+        Assert.Equal("restrictmoderate.youtube.com", ContentFilter.Decide("www.youtube.com", null, weekend).RewriteTarget);
+        Assert.Equal("restrictmoderate.youtube.com", ContentFilter.Decide("www.youtube-nocookie.com", null, weekend).RewriteTarget);
+        Assert.Equal("restrict.youtube.com", ContentFilter.Decide("m.youtube.com", null, weekday).RewriteTarget);
+        Assert.Equal("forcesafesearch.google.com", ContentFilter.Decide("www.google.com", null, weekend).RewriteTarget);
+        Assert.Equal("strict.bing.com", ContentFilter.Decide("www.bing.com", null, weekend).RewriteTarget);
     }
 
     [Fact]

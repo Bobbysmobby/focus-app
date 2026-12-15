@@ -1,6 +1,6 @@
 # Focus
 
-Focus turns the screen gray, closes apps you mark as blocked, and closes every web browser except Chrome. It also blocks adult, gambling, dating, and pirate sites, and it locks search (including image and video search) to strict safe mode.
+Focus turns the screen gray, closes apps you mark as blocked, and closes every web browser except Chrome. It also blocks adult, gambling, dating, and pirate sites, and it locks Google, Bing, and DuckDuckGo search to strict safe mode. YouTube is strict during the week and moderate on Saturday and Sunday in Singapore.
 
 It is for one person, on Windows 10 or Windows 11. The download is not signed, so Windows shows an “unknown publisher” warning the first time it runs. The window icon, the tray icon, the installer, and the Start menu shortcut use the Focus icon.
 
@@ -33,12 +33,12 @@ Closing the window does not turn Focus off. There is no Quit. If Focus is ended,
 - **Edge, Firefox, Brave, Opera, and other browsers are always closed**, even if they were renamed. Chrome stays available. Windows pieces that use a browser engine in the background (Settings, widgets, WebView2) keep working.
 - Known VPN programs (NordVPN, ExpressVPN, Proton, Mullvad, WireGuard, OpenVPN, and similar) are closed. A VPN that only looks like ordinary web traffic cannot be spotted this way.
 - A local DNS filter blocks adult, gambling, dating, and pirate sites for every app, not only Chrome. Lists are downloaded in the background and kept on the PC. If a download fails, the last saved list stays. Safe search still applies.
-- **Search is locked.** Google (including country sites such as google.co.uk and google.com.sg), Bing, and DuckDuckGo are forced into strict safe mode, including image and video search. YouTube search uses strict Restricted Mode, so a normal video still plays. Yahoo search, Ecosia, Brave Search, Qwant, Startpage, Yandex, and Baidu search are blocked because they cannot be locked the same way. Gmail, Google Docs, Drive, Maps, and the YouTube video servers are left alone.
+- **Search is locked.** Google (including country sites such as google.co.uk and google.com.sg), Bing, and DuckDuckGo are forced into strict safe mode, including image and video search. YouTube uses strict Restricted Mode from Monday through Friday, and moderate Restricted Mode from Saturday 00:00 through Sunday 23:59 Singapore time, so history and documentary videos stay viewable on the weekend. The PC's time zone does not change this. Focus checks at least every minute. If the Windows clock is more than five minutes away from a time check on the internet, Focus uses the internet time. If that check cannot be reached, it uses the Windows clock. Yahoo search, Ecosia, Brave Search, Qwant, Startpage, Yandex, and Baidu search are blocked because they cannot be locked the same way. Gmail, Google Docs, Drive, Maps, and the YouTube video servers are left alone. The YouTube mode follows the Singapore weekend on its own.
 - **Cloudflare for Families is on by default.** Domain names that Focus allows are sent to Cloudflare (1.1.1.3, then 1.0.0.3). Turning it off waits 24 hours. Turning it on is immediate. The lists on this PC still apply when it is off, and lookups then use regular Cloudflare (1.1.1.1). If the family servers cannot be reached, Focus tries regular Cloudflare and tells you once. Focus does not send the address to any other category service.
 - An on-device check looks at the site name and the window title. Nothing from that check is saved or sent. It is cautious: “sex education”, “breast cancer”, “sexual reproduction”, and place names such as Essex stay available. A clear adult brand is blocked on its own.
 - You can add extra sites to block. You are not asked for a YouTube channel list.
 - Each block shows one notification, at most every 30 seconds. The text does not include the site, so the notification history is not a browsing log. The site simply does not load.
-- Chrome and Edge are told, by a Windows policy, to turn off DNS-over-HTTPS, turn off Incognito and Guest, force Google SafeSearch, and force YouTube Restricted Mode (strict). These policies work on a normal Windows 11 Pro PC with no work or school account. Firefox is best-effort.
+- Chrome and Edge are told, by a Windows policy, to turn off DNS-over-HTTPS, turn off Incognito and Guest, force Google SafeSearch, and force YouTube Restricted Mode (strict on weekdays, moderate on a Singapore weekend). Focus writes that policy again about every 30 seconds, and when the mode changes it also rewrites the hosts file and clears the DNS cache. These policies work on a normal Windows 11 Pro PC with no work or school account. Firefox is best-effort.
 - **Right Ctrl + Right Shift** shows colour for 15 seconds. You can use it as often as you like. Pressing the keys again during those 15 seconds does not add time.
 - If the colour filter is switched off in Settings, or with Windows+Ctrl+C, Focus turns it back on and turns that hotkey off.
 - The background service restarts if it fails. A standard user account cannot stop it. An administrator still can.
@@ -64,7 +64,7 @@ This project is built and unit-tested without a Windows desktop, so the screen, 
 - [ ] In Chrome, search Google Images for something adult. SafeSearch should show nothing useful.
 - [ ] Try the image or video tab on Google or Bing. It should stay locked the same way.
 - [ ] Open a known adult site. It should not load. One notification may appear, without the site name.
-- [ ] Play a normal YouTube video. It should play. YouTube search is in Restricted Mode; this is not a channel allow-list.
+- [ ] On a Monday–Friday in Singapore, YouTube is in strict Restricted Mode. On Saturday or Sunday, play a history or documentary video. It should play. This is not a channel allow-list. Moving the Windows clock by more than five minutes does not by itself change the mode while the internet time check works.
 - [ ] Open Edge. It should close. Open Chrome. It should stay. Open Settings or the widgets board. Windows should keep working.
 - [ ] In Chrome settings, DNS-over-HTTPS should stay off. Incognito should be unavailable.
 - [ ] Copy a blocked program, rename the copy, and start it. It should still close.
@@ -91,7 +91,7 @@ This project is built and unit-tested without a Windows desktop, so the screen, 
 
 There is no Quit. Use the 15-second colour keys (Right Ctrl + Right Shift). If Focus is not running and the screen is still gray, the service should start it again after you sign in. If the colour filter itself is stuck and Focus is not running, press **Windows + Ctrl + C** once, or turn colour filters off in Settings, Accessibility, Colour filters. While Focus is running it will turn that filter back on.
 
-If site filtering itself breaks, or the local checker cannot look up ordinary sites, Focus puts the previous DNS settings back within about half a minute. Browsing stays open. That is fail-open. Google, YouTube, and Bing search stay on their strict safe servers through the Windows hosts file even then. Microsoft, GitHub, Cursor, Apple, meta.ai, and common download networks are not pinned and are never black-holed.
+If site filtering itself breaks, or the local checker cannot look up ordinary sites, Focus puts the previous DNS settings back within about half a minute. Browsing stays open. That is fail-open. Google and Bing search stay on their strict safe servers, and YouTube stays on the mode for the current Singapore day, through the Windows hosts file even then. When the day changes, those YouTube lines are replaced. Microsoft, GitHub, Cursor, Apple, meta.ai, and common download networks are not pinned and are never black-holed.
 
 ## How the pieces fit
 

@@ -1,8 +1,9 @@
 namespace FocusApp.Core.Content;
 
 /// <summary>
-/// Hosts-file lines that send search to the strict SafeSearch servers.
-/// They stay in place when the DNS filter steps aside. Video servers and other sites are not listed.
+/// Hosts-file lines that send search to the locked SafeSearch servers.
+/// YouTube is pinned to strict or moderate Restricted Mode for the current Singapore day.
+/// The lines stay in place when the DNS filter steps aside. Video servers and other sites are not listed.
 /// </summary>
 public static class SafeSearchHosts
 {
@@ -10,16 +11,19 @@ public static class SafeSearchHosts
     public const string End = "# Focus SafeSearch end";
 
     public const string GoogleTarget = "forcesafesearch.google.com";
-    public const string YouTubeTarget = "restrict.youtube.com";
+    public const string YouTubeStrictTarget = YouTubeSchedule.StrictHost;
+    public const string YouTubeModerateTarget = YouTubeSchedule.ModerateHost;
     public const string BingTarget = "strict.bing.com";
 
-    public static IReadOnlyList<string> Targets { get; } = [GoogleTarget, YouTubeTarget, BingTarget];
+    public static IReadOnlyList<string> Targets { get; } =
+        [GoogleTarget, YouTubeStrictTarget, YouTubeModerateTarget, BingTarget];
 
     public static IReadOnlyDictionary<string, string[]> FallbackAddresses { get; } =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             [GoogleTarget] = ["216.239.38.120"],
-            [YouTubeTarget] = ["216.239.38.120"],
+            [YouTubeStrictTarget] = [YouTubeSchedule.StrictAddress],
+            [YouTubeModerateTarget] = [YouTubeSchedule.ModerateAddress],
             [BingTarget] = ["150.171.27.16", "150.171.28.16"],
         };
 
@@ -46,7 +50,8 @@ public static class SafeSearchHosts
     private static readonly Dictionary<string, string[]> AddressFallbacks = new(StringComparer.Ordinal)
     {
         [GoogleTarget] = ["216.239.38.120", "2001:4860:4802:32::78"],
-        [YouTubeTarget] = ["216.239.38.120", "2001:4860:4802:32::78"],
+        [YouTubeStrictTarget] = [YouTubeSchedule.StrictAddress, "2001:4860:4802:32::78"],
+        [YouTubeModerateTarget] = [YouTubeSchedule.ModerateAddress],
         [BingTarget] = ["150.171.27.16", "150.171.28.16", "2620:1ec:33:1::16", "2620:1ec:33::16"],
         ["safe.duckduckgo.com"] = ["52.149.247.1"],
     };
@@ -68,10 +73,11 @@ public static class SafeSearchHosts
         ("google.co.in", GoogleTarget),
         ("www.google.co.in", GoogleTarget),
         ("images.google.com", GoogleTarget),
-        ("www.youtube.com", YouTubeTarget),
-        ("m.youtube.com", YouTubeTarget),
-        ("youtube.googleapis.com", YouTubeTarget),
-        ("youtubei.googleapis.com", YouTubeTarget),
+        ("www.youtube.com", YouTubeStrictTarget),
+        ("m.youtube.com", YouTubeStrictTarget),
+        ("youtube.googleapis.com", YouTubeStrictTarget),
+        ("youtubei.googleapis.com", YouTubeStrictTarget),
+        ("www.youtube-nocookie.com", YouTubeStrictTarget),
         ("www.bing.com", BingTarget),
         ("bing.com", BingTarget),
     ];
@@ -79,12 +85,17 @@ public static class SafeSearchHosts
     public static bool Includes(string host) =>
         Mappings.Any(mapping => mapping.Name.Equals(host, StringComparison.OrdinalIgnoreCase));
 
-    public static string Render(IReadOnlyDictionary<string, IReadOnlyList<string>>? resolved)
+    public static string Render(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? resolved,
+        YouTubeRestriction youtube = YouTubeRestriction.Strict)
     {
         var lines = new List<string> { Begin };
         foreach (var (name, target) in Mappings)
         {
-            var addresses = AddressesFor(target, resolved);
+            var actual = target is YouTubeStrictTarget or YouTubeModerateTarget
+                ? YouTubeSchedule.Host(youtube)
+                : target;
+            var addresses = AddressesFor(actual, resolved);
             foreach (var address in addresses)
             {
                 lines.Add(address + " " + name + " # Focus SafeSearch");

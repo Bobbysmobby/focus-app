@@ -14,6 +14,7 @@ public readonly record struct SafeSearchDecision(SafeSearchKind Kind, string? Ta
 
 /// <summary>
 /// Search that can be locked is rewritten to the engine's strict host.
+/// YouTube is rewritten to moderate Restricted Mode on a Singapore weekend and strict otherwise.
 /// Search that cannot be locked is blocked. Mail, maps, and video CDNs are left alone
 /// so ordinary YouTube playback and Google Docs keep working.
 /// </summary>
@@ -54,11 +55,11 @@ public static class SafeSearch
         "youtube.googleapis.com", "youtubei.googleapis.com", "www.youtube-nocookie.com", "youtu.be",
     ];
 
-    public static SafeSearchDecision Decide(string? host)
+    public static SafeSearchDecision Decide(string? host, YouTubeRestriction youtube = YouTubeRestriction.Strict)
     {
         var name = Normalize(host);
         if (name.Length == 0
-            || name is "forcesafesearch.google.com" or "strict.bing.com" or "safe.duckduckgo.com" or "restrict.youtube.com")
+            || name is "forcesafesearch.google.com" or "strict.bing.com" or "safe.duckduckgo.com" or "restrict.youtube.com" or "restrictmoderate.youtube.com")
         {
             return SafeSearchDecision.None;
         }
@@ -80,7 +81,7 @@ public static class SafeSearch
 
         if (YouTubeHosts.Contains(name))
         {
-            return new SafeSearchDecision(SafeSearchKind.Rewrite, "restrict.youtube.com", "youtube");
+            return new SafeSearchDecision(SafeSearchKind.Rewrite, YouTubeSchedule.Host(youtube), "youtube");
         }
 
         return SafeSearchDecision.None;

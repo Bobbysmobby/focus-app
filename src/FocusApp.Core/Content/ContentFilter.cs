@@ -21,6 +21,8 @@ public sealed class FilterSnapshot
     public DomainBlocklist? Lists { get; init; }
 
     public DomainBlocklist? UserBlocks { get; init; }
+
+    public YouTubeRestriction YouTube { get; init; } = YouTubeRestriction.Strict;
 }
 
 /// <summary>
@@ -57,7 +59,7 @@ public static class ContentFilter
             return new ContentResult(ContentAction.Block, null, "ip");
         }
 
-        var search = SafeSearch.Decide(name);
+        var search = SafeSearch.Decide(name, snapshot.YouTube);
         if (search.Kind == SafeSearchKind.Rewrite)
         {
             return new ContentResult(ContentAction.Rewrite, search.Target, search.Reason);
