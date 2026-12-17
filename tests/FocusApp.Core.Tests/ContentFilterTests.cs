@@ -70,6 +70,9 @@ public class ContentFilterTests
 
     [Theory]
     [InlineData("www.microsoft.com")]
+    [InlineData("dns.msftncsi.com")]
+    [InlineData("www.msftconnecttest.com")]
+    [InlineData("ipv6.msftconnecttest.com")]
     [InlineData("update.microsoft.com")]
     [InlineData("api.github.com")]
     [InlineData("objects.githubusercontent.com")]
