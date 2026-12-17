@@ -8,6 +8,7 @@ public static class CriticalNames
     private static readonly string[] Suffixes =
     [
         "microsoft.com", "microsoftonline.com", "windows.com", "windowsupdate.com", "windows.net",
+        "msftncsi.com", "msftconnecttest.com",
         "live.com", "office.com", "office.net", "office365.com", "outlook.com", "sharepoint.com",
         "azure.com", "azure.net", "azureedge.net", "azurefd.net", "trafficmanager.net", "msedge.net",
         "github.com", "githubusercontent.com", "githubassets.com", "ghcr.io",

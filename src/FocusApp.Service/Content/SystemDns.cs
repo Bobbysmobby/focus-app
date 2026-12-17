@@ -1,6 +1,8 @@
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using FocusApp.Core.Config;
+using FocusApp.Core.Content;
 
 namespace FocusApp.Service.Content;
 
@@ -9,9 +11,16 @@ internal sealed class SystemDns : IDisposable
     private const string RuleKey = @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{F0C05E00-6B3D-4B7E-9A15-2D8F0C6B4E71}";
     private bool _applied;
     private bool _serveIpv6;
+    private Timer? _networkDebounce;
+    private int _applying;
 
     public bool Apply(bool serveIpv6)
     {
+        if (Interlocked.Exchange(ref _applying, 1) == 1)
+        {
+            return _applied;
+        }
+
         try
         {
             _serveIpv6 = serveIpv6;
@@ -23,7 +32,7 @@ internal sealed class SystemDns : IDisposable
             AllowFirewall();
             var nrpt = WriteNrpt();
             var adapters = PointAdapters(serveIpv6);
-            if (!nrpt && adapters == 0)
+            if (!nrpt && adapters == 0 && !NrptPointsAtLoopback())
             {
                 ServiceLog.Write("Focus could not take over DNS. Browsing was left open.");
                 RollBack();
@@ -31,8 +40,13 @@ internal sealed class SystemDns : IDisposable
             }
 
             _applied = true;
+            NetworkChange.NetworkAddressChanged -= OnNetwork;
             NetworkChange.NetworkAddressChanged += OnNetwork;
-            Run("ipconfig.exe", "/flushdns");
+            if (adapters > 0)
+            {
+                Run("ipconfig.exe", "/flushdns");
+            }
+
             ServiceLog.Write("Website lookups now go through Focus.");
             return true;
         }
@@ -41,6 +55,10 @@ internal sealed class SystemDns : IDisposable
             ServiceLog.Write("DNS setup failed: " + ex.Message);
             RollBack();
             return false;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _applying, 0);
         }
     }
 
@@ -52,18 +70,29 @@ internal sealed class SystemDns : IDisposable
 
     public void Reapply()
     {
-        if (!_applied)
+        if (!_applied || Interlocked.Exchange(ref _applying, 1) == 1)
         {
             return;
         }
 
-        var missing = !NrptPointsAtLoopback();
-        WriteNrpt();
-        PointAdapters(_serveIpv6);
-        if (missing)
+        try
         {
-            Run("ipconfig.exe", "/flushdns");
-            ServiceLog.Write("DNS settings were changed and have been put back.");
+            var missing = !NrptPointsAtLoopback();
+            if (missing)
+            {
+                WriteNrpt();
+            }
+
+            var changed = PointAdapters(_serveIpv6);
+            if (missing || changed > 0)
+            {
+                Run("ipconfig.exe", "/flushdns");
+                ServiceLog.Write("DNS settings were changed and have been put back.");
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _applying, 0);
         }
     }
 
@@ -104,6 +133,8 @@ internal sealed class SystemDns : IDisposable
         RemoveFirewall();
         Run("ipconfig.exe", "/flushdns");
         ServiceLog.Write("System DNS was restored.");
+        _networkDebounce?.Dispose();
+        _networkDebounce = null;
     }
 
     public void FailOpen(bool alreadyOpen = false)
@@ -128,19 +159,40 @@ internal sealed class SystemDns : IDisposable
 
     private void OnNetwork(object? sender, EventArgs e)
     {
-        if (!_applied)
+        if (!_applied || Volatile.Read(ref _applying) == 1)
+        {
+            return;
+        }
+
+        // A DNS write raises this event. Wait, then repair only if something is actually wrong,
+        // so the write does not call netsh again and reset the Wi-Fi driver.
+        _networkDebounce ??= new Timer(_ => RepairAfterNetworkChange(), null, Timeout.Infinite, Timeout.Infinite);
+        _networkDebounce.Change(TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
+    }
+
+    private void RepairAfterNetworkChange()
+    {
+        if (!_applied || Interlocked.Exchange(ref _applying, 1) == 1)
         {
             return;
         }
 
         try
         {
-            WriteNrpt();
+            if (!NrptPointsAtLoopback())
+            {
+                WriteNrpt();
+            }
+
             PointAdapters(_serveIpv6);
         }
         catch (Exception ex)
         {
             ServiceLog.Write("DNS could not be re-applied after a network change: " + ex.Message);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _applying, 0);
         }
     }
 
@@ -209,18 +261,44 @@ internal sealed class SystemDns : IDisposable
     private static int PointAdapters(bool serveIpv6)
     {
         var changed = 0;
-        foreach (var adapter in UpAdapters())
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
-            if (Run("netsh.exe", "interface ipv4 set dnsservers name=\"" + adapter + "\" static 127.0.0.1 primary validate=no") == 0)
+            if (!IsUseful(nic))
+            {
+                continue;
+            }
+
+            IPAddress[] addresses;
+            try
+            {
+                addresses = nic.GetIPProperties().DnsAddresses.ToArray();
+            }
+            catch
+            {
+                continue;
+            }
+
+            var name = nic.Name.Replace("\"", "", StringComparison.Ordinal);
+            if (AdapterDnsPlan.NeedsIpv4Change(AdapterDnsPlan.Ipv4(addresses))
+                && Run("netsh.exe", "interface ipv4 set dnsservers name=\"" + name + "\" static 127.0.0.1 primary validate=no") == 0)
             {
                 changed++;
             }
 
+            if (!AdapterDnsPlan.NeedsIpv6Change(AdapterDnsPlan.Ipv6(addresses), serveIpv6))
+            {
+                continue;
+            }
+
             // Never leave IPv6 DNS on ::1 unless we are actually listening there.
+            // Do not repeat "source=dhcp" when IPv6 is already normal: that resets the Intel Wi-Fi driver.
             var ipv6 = serveIpv6
-                ? "interface ipv6 set dnsservers name=\"" + adapter + "\" static ::1 primary validate=no"
-                : "interface ipv6 set dnsservers name=\"" + adapter + "\" source=dhcp";
-            Run("netsh.exe", ipv6);
+                ? "interface ipv6 set dnsservers name=\"" + name + "\" static ::1 primary validate=no"
+                : "interface ipv6 set dnsservers name=\"" + name + "\" source=dhcp";
+            if (Run("netsh.exe", ipv6) == 0)
+            {
+                changed++;
+            }
         }
 
         return changed;
@@ -313,17 +391,6 @@ internal sealed class SystemDns : IDisposable
         catch
         {
             return true;
-        }
-    }
-
-    private static IEnumerable<string> UpAdapters()
-    {
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (IsUseful(nic))
-            {
-                yield return nic.Name.Replace("\"", "", StringComparison.Ordinal);
-            }
         }
     }
 
