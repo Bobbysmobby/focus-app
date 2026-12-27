@@ -23,8 +23,9 @@ internal static class Protection
         Try("DNS rule", () => ProtectRegistry(Registry.LocalMachine, DnsRule));
         Try("browser policies", () =>
         {
-            ProtectRegistry(Registry.LocalMachine, @"SOFTWARE\Policies\Google\Chrome");
-            ProtectRegistry(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Edge");
+            using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            ProtectRegistry(hklm, @"SOFTWARE\Policies\Google\Chrome");
+            ProtectRegistry(hklm, @"SOFTWARE\Policies\Microsoft\Edge");
         });
     }
 
@@ -101,7 +102,7 @@ internal static class Protection
 
     private static void ProtectRegistry(RegistryKey root, string path)
     {
-        using var key = root.CreateSubKey(path, writable: true);
+        using var key = root.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
         if (key is null)
         {
             return;

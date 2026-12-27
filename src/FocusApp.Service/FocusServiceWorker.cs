@@ -28,6 +28,8 @@ public sealed class FocusServiceWorker : BackgroundService
     {
         var policy = _store.Load();
         _enforcer.ReplacePolicy(policy);
+        // Write Chrome and Edge policy before anything else, including the Incognito lock.
+        BrowserPolicies.Apply(YouTubeEnforcement.Shared);
         _enforcer.Blocked += OnBlocked;
         UnlockHost? unlock = null;
         _pipe = new ControlPipe(
