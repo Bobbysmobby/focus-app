@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using FocusApp.Core.Config;
+using FocusApp.Service.Content;
 using Microsoft.Win32;
 
 namespace FocusApp.Service.Unlock;
@@ -21,12 +22,7 @@ internal static class Protection
         }
 
         Try("DNS rule", () => ProtectRegistry(Registry.LocalMachine, DnsRule));
-        Try("browser policies", () =>
-        {
-            using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-            ProtectRegistry(hklm, @"SOFTWARE\Policies\Google\Chrome");
-            ProtectRegistry(hklm, @"SOFTWARE\Policies\Microsoft\Edge");
-        });
+        Try("browser policies", BrowserPolicyAclRepair.RepairAll);
     }
 
     public static void RelaxForUninstall()

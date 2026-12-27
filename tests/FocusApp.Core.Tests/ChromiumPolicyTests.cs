@@ -10,6 +10,7 @@ public class ChromiumPolicyTests
         Assert.Equal(1, ChromiumPolicy.IncognitoDisabled);
         Assert.Equal("IncognitoModeAvailability", ChromiumPolicy.IncognitoModeAvailability);
         Assert.Equal(@"SOFTWARE\Policies\Google\Chrome", ChromiumPolicy.ChromeKey);
+        Assert.Equal(@"SOFTWARE\Policies\Mozilla\Firefox", ChromiumPolicy.FirefoxKey);
         Assert.Equal(0, ChromiumPolicy.GuestDisabled);
         Assert.Equal("off", ChromiumPolicy.DnsOverHttpsOff);
         Assert.Equal(1, ChromiumPolicy.SafeSearchOn);

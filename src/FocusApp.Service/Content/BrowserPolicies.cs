@@ -1,6 +1,4 @@
 using System.Security;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using FocusApp.Core.Content;
 using Microsoft.Win32;
 
@@ -10,6 +8,7 @@ namespace FocusApp.Service.Content;
 /// Chrome and Edge policies apply on a normal Windows 11 Pro PC with no work account.
 /// Values are written to the 64-bit HKLM policy keys that 64-bit Chrome reads.
 /// Firefox is best-effort: its policy format is less consistent.
+/// The signed-in user must be able to read these keys, or Chrome ignores the policies.
 /// </summary>
 internal static class BrowserPolicies
 {
@@ -20,9 +19,15 @@ internal static class BrowserPolicies
             WriteChromium(ChromiumPolicy.ChromeKey, youtube);
             WriteChromium(ChromiumPolicy.EdgeKey, youtube);
             WriteFirefox();
+            BrowserPolicyAclRepair.RepairAll();
             if (!IncognitoIsDisabled())
             {
                 ServiceLog.Write("Chrome Incognito policy did not stay written.");
+            }
+
+            if (!ChromePolicyIsReadable())
+            {
+                ServiceLog.Write("Chrome cannot read IncognitoModeAvailability because the policy key permissions are wrong.");
             }
         }
         catch (Exception ex)
@@ -41,16 +46,18 @@ internal static class BrowserPolicies
         key.SetValue(ChromiumPolicy.BrowserGuestModeEnabled, ChromiumPolicy.GuestDisabled, RegistryValueKind.DWord);
         key.SetValue(ChromiumPolicy.ForceGoogleSafeSearch, ChromiumPolicy.SafeSearchOn, RegistryValueKind.DWord);
         key.SetValue(ChromiumPolicy.ForceYouTubeRestrict, YouTubeSchedule.PolicyValue(youtube), RegistryValueKind.DWord);
+        BrowserPolicyAclRepair.RepairKey(root, path);
     }
 
     private static void WriteFirefox()
     {
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        using var key = OpenWritable(root, @"SOFTWARE\Policies\Mozilla\Firefox");
+        using var key = OpenWritable(root, ChromiumPolicy.FirefoxKey);
         key.SetValue("DisablePrivateBrowsing", 1, RegistryValueKind.DWord);
         using var doh = key.CreateSubKey("DNSOverHTTPS", RegistryKeyPermissionCheck.ReadWriteSubTree);
         doh?.SetValue("Enabled", 0, RegistryValueKind.DWord);
         doh?.SetValue("Locked", 1, RegistryValueKind.DWord);
+        BrowserPolicyAclRepair.RepairKey(root, ChromiumPolicy.FirefoxKey);
     }
 
     private static bool IncognitoIsDisabled()
@@ -59,6 +66,21 @@ internal static class BrowserPolicies
         using var key = root.OpenSubKey(ChromiumPolicy.ChromeKey, writable: false);
         return key?.GetValue(ChromiumPolicy.IncognitoModeAvailability) is int value
             && value == ChromiumPolicy.IncognitoDisabled;
+    }
+
+    private static bool ChromePolicyIsReadable()
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = root.OpenSubKey(ChromiumPolicy.ChromeKey, writable: false);
+            return key is not null && BrowserPolicyAclRepair.UsersCanRead(key);
+        }
+        catch (Exception ex)
+        {
+            ServiceLog.Write("Chrome policy key readability could not be checked: " + ex.Message);
+            return false;
+        }
     }
 
     private static RegistryKey OpenWritable(RegistryKey root, string path)
@@ -76,27 +98,8 @@ internal static class BrowserPolicies
             ServiceLog.Write("Browser policy key was not writable. Focus will open it again.");
         }
 
-        Repair(root, path);
+        BrowserPolicyAclRepair.RepairKey(root, path);
         var retry = root.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
         return retry ?? throw new InvalidOperationException("The browser policy key could not be opened.");
-    }
-
-    private static void Repair(RegistryKey root, string path)
-    {
-        using var key = root.OpenSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree)
-            ?? root.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
-        if (key is null)
-        {
-            return;
-        }
-
-        var security = key.GetAccessControl();
-        security.AddAccessRule(new RegistryAccessRule(
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            RegistryRights.FullControl,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-        key.SetAccessControl(security);
     }
 }
