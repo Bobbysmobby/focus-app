@@ -3,8 +3,9 @@ using FocusApp.Core.Content;
 namespace FocusApp.Service.Content;
 
 /// <summary>
-/// Checks Singapore weekend mode at least every minute. A change rewrites the hosts file,
-/// the browser policy, and the DNS cache. DNS answers read the same mode from the filter state.
+/// Checks Singapore weekend YouTube mode and the before-noon video block at least every minute.
+/// A change rewrites the hosts file, the browser policy, and the DNS cache.
+/// DNS answers read the same mode from the filter state.
 /// </summary>
 internal sealed class YouTubeEnforcement : IDisposable
 {
@@ -12,6 +13,7 @@ internal sealed class YouTubeEnforcement : IDisposable
     private readonly object _gate = new();
     private Timer? _timer;
     private YouTubeRestriction? _applied;
+    private bool? _videosApplied;
     private DateTimeOffset? _sampledNetwork;
     private long _sampledTick;
     private int _busy;
@@ -23,12 +25,17 @@ internal sealed class YouTubeEnforcement : IDisposable
     public static YouTubeRestriction Shared =>
         Volatile.Read(ref SharedValue) == 1 ? YouTubeRestriction.Moderate : YouTubeRestriction.Strict;
 
+    public static bool SharedVideosBlocked => Volatile.Read(ref SharedVideos) == 1;
+
+    public static event Action? VideosBecameBlocked;
+
     private static int SharedValue;
+    private static int SharedVideos;
 
     public static void Reassert()
     {
         var mode = Shared;
-        SafeSearchHostsUpdater.Ensure(mode);
+        SafeSearchHostsUpdater.Ensure(mode, SharedVideosBlocked);
         BrowserPolicies.Apply(mode);
     }
 
@@ -68,15 +75,17 @@ internal sealed class YouTubeEnforcement : IDisposable
                 }
             }
 
-            var mode = YouTubeSchedule.Choose(DateTimeOffset.UtcNow, network);
-            Apply(mode);
+            var now = DateTimeOffset.UtcNow;
+            var mode = YouTubeSchedule.Choose(now, network);
+            var videosBlocked = VideoSchedule.Choose(now, network);
+            Apply(mode, videosBlocked);
         }
         catch (Exception ex)
         {
             ServiceLog.Write("YouTube mode check failed (" + ex.GetType().Name + ").");
-            if (_applied is null)
+            if (_applied is null || _videosApplied is null)
             {
-                Apply(YouTubeRestriction.Strict);
+                Apply(YouTubeRestriction.Strict, videosBlocked: true);
             }
         }
         finally
@@ -85,24 +94,44 @@ internal sealed class YouTubeEnforcement : IDisposable
         }
     }
 
-    private void Apply(YouTubeRestriction mode)
+    private void Apply(YouTubeRestriction mode, bool videosBlocked)
     {
         Current = mode;
         Volatile.Write(ref SharedValue, mode == YouTubeRestriction.Moderate ? 1 : 0);
+        Volatile.Write(ref SharedVideos, videosBlocked ? 1 : 0);
         _state.SetYouTube(mode);
-        var changed = _applied != mode;
-        SafeSearchHostsUpdater.Ensure(mode);
+        _state.SetVideosBlocked(videosBlocked);
+        var youtubeChanged = _applied != mode;
+        var videosChanged = _videosApplied != videosBlocked;
+        SafeSearchHostsUpdater.Ensure(mode, videosBlocked);
         BrowserPolicies.Apply(mode);
-        if (!changed)
+        if (!youtubeChanged && !videosChanged)
         {
             return;
         }
 
+        var enteredVideoBlock = videosBlocked && _videosApplied != true;
         _applied = mode;
+        _videosApplied = videosBlocked;
         SystemDns.FlushCache();
-        ServiceLog.Write(mode == YouTubeRestriction.Moderate
-            ? "YouTube Restricted Mode is moderate."
-            : "YouTube Restricted Mode is strict.");
+        if (youtubeChanged)
+        {
+            ServiceLog.Write(mode == YouTubeRestriction.Moderate
+                ? "YouTube Restricted Mode is moderate."
+                : "YouTube Restricted Mode is strict.");
+        }
+
+        if (videosChanged)
+        {
+            ServiceLog.Write(videosBlocked
+                ? "Videos are blocked until 12:00pm Singapore time."
+                : "The before-noon video block is off.");
+        }
+
+        if (enteredVideoBlock)
+        {
+            VideosBecameBlocked?.Invoke();
+        }
     }
 
     private static DateTimeOffset? ReadNetwork()

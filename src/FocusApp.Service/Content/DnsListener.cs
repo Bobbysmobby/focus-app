@@ -14,14 +14,14 @@ internal sealed class DnsListener : IDisposable
     private static readonly IPAddress Google = IPAddress.Parse("8.8.8.8");
 
     private readonly FilterState _state;
-    private readonly Action _onBlocked;
+    private readonly Action<string> _onBlocked;
     private readonly Action _onFamilyFallback;
     private readonly CancellationTokenSource _cancel = new();
     private readonly List<UdpClient> _udp = [];
     private readonly List<TcpListener> _tcp = [];
     private readonly SemaphoreSlim _slots = new(48);
 
-    public DnsListener(FilterState state, Action onBlocked, Action onFamilyFallback)
+    public DnsListener(FilterState state, Action<string> onBlocked, Action onFamilyFallback)
     {
         _state = state;
         _onBlocked = onBlocked;
@@ -240,7 +240,7 @@ internal sealed class DnsListener : IDisposable
         var decision = ContentFilter.Decide(name, null, _state.Snapshot());
         if (decision.Action == ContentAction.Block)
         {
-            _onBlocked();
+            _onBlocked(decision.Reason);
             return DnsWire.NameError(query);
         }
 

@@ -147,6 +147,7 @@ public partial class MainWindow : Window
                 LastBlockedText.Text = _announcedBlock switch
                 {
                     "An inappropriate site" => "Focus blocked an inappropriate site.",
+                    "Videos are blocked until 12:00pm" => "Videos are blocked until 12:00pm Singapore time.",
                     "Content filter paused" => "Focus could not filter sites, so browsing was left open.",
                     "Family DNS is unreachable" => "Cloudflare for Families could not be reached. Lookups are using regular Cloudflare.",
                     _ => "Last closed: " + _announcedBlock,

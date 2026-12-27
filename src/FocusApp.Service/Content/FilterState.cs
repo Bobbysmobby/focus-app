@@ -13,6 +13,7 @@ internal sealed class FilterState
     private volatile bool _broken;
     private volatile bool _family = true;
     private int _youtube;
+    private int _videosBlocked = 1;
 
     public bool Family => _family;
 
@@ -57,6 +58,9 @@ internal sealed class FilterState
     public void SetYouTube(YouTubeRestriction mode) =>
         Volatile.Write(ref _youtube, mode == YouTubeRestriction.Moderate ? 1 : 0);
 
+    public void SetVideosBlocked(bool blocked) =>
+        Volatile.Write(ref _videosBlocked, blocked ? 1 : 0);
+
     public void MarkBroken() => _broken = true;
 
     public FilterSnapshot Snapshot()
@@ -81,6 +85,7 @@ internal sealed class FilterState
                 YouTube = Volatile.Read(ref _youtube) == 1
                     ? YouTubeRestriction.Moderate
                     : YouTubeRestriction.Strict,
+                VideosBlocked = Volatile.Read(ref _videosBlocked) == 1,
             };
         }
     }

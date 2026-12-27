@@ -16,7 +16,7 @@ public readonly record struct SafeSearchDecision(SafeSearchKind Kind, string? Ta
 /// Search that can be locked is rewritten to the engine's strict host.
 /// YouTube is rewritten to moderate Restricted Mode on a Singapore weekend and strict otherwise.
 /// Search that cannot be locked is blocked. Mail, maps, and video CDNs are left alone
-/// so ordinary YouTube playback and Google Docs keep working.
+/// so ordinary YouTube playback and Google Docs keep working after noon Singapore time.
 /// </summary>
 public static class SafeSearch
 {

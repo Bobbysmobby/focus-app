@@ -22,6 +22,7 @@ public sealed class FocusServiceWorker : BackgroundService
     private AgentSupervisor? _agents;
     private UnlockHost? _unlock;
     private SelfUpdate? _updates;
+    private Timer? _videoScan;
     private readonly PolicyStore _store = new(FocusPaths.ServicePolicyFile);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -51,6 +52,15 @@ public sealed class FocusServiceWorker : BackgroundService
         ScanRunning();
         _filter = new FilterHost(_pipe);
         _filter.Start(policy);
+        YouTubeEnforcement.VideosBecameBlocked += ScanRunning;
+        ScanRunning();
+        _videoScan = new Timer(_ =>
+        {
+            if (YouTubeEnforcement.SharedVideosBlocked)
+            {
+                ScanRunning();
+            }
+        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         _agents = new AgentSupervisor();
         _agents.Start();
         _updates = new SelfUpdate(_pipe, _agents);
@@ -78,6 +88,8 @@ public sealed class FocusServiceWorker : BackgroundService
                 }
             }
 
+            YouTubeEnforcement.VideosBecameBlocked -= ScanRunning;
+            _videoScan?.Dispose();
             _updates?.Dispose();
             _unlock?.Dispose();
             _agents?.Dispose();

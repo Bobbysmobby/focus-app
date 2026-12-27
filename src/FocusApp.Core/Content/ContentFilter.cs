@@ -23,6 +23,8 @@ public sealed class FilterSnapshot
     public DomainBlocklist? UserBlocks { get; init; }
 
     public YouTubeRestriction YouTube { get; init; } = YouTubeRestriction.Strict;
+
+    public bool VideosBlocked { get; init; }
 }
 
 /// <summary>
@@ -57,6 +59,13 @@ public static class ContentFilter
         if (IsPublicIp(name))
         {
             return new ContentResult(ContentAction.Block, null, "ip");
+        }
+
+        // Before noon Singapore time, video hosts are blocked even when they are
+        // infrastructure or would otherwise be rewritten to YouTube Restricted Mode.
+        if (snapshot.VideosBlocked && VideoBlocklist.ContainsHost(name))
+        {
+            return new ContentResult(ContentAction.Block, null, "video-hours");
         }
 
         var search = SafeSearch.Decide(name, snapshot.YouTube);
