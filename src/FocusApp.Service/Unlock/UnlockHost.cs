@@ -240,7 +240,7 @@ internal sealed class UnlockHost : IDisposable
 
             HostsGuard.RestoreIfChanged();
             var youtube = YouTubeEnforcement.Shared;
-            SafeSearchHostsUpdater.Ensure(youtube);
+            SafeSearchHostsUpdater.Ensure(youtube, YouTubeEnforcement.SharedVideosBlocked);
             _filter()?.Reapply();
             BrowserPolicies.Apply(youtube);
         }

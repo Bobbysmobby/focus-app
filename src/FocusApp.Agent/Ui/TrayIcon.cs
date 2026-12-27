@@ -58,6 +58,12 @@ internal sealed class TrayIcon : IDisposable
             return;
         }
 
+        if (name == "Videos are blocked until 12:00pm")
+        {
+            _icon.ShowBalloonTip(4000, "Focus", "Videos are blocked until 12:00pm Singapore time.", ToolTipIcon.Info);
+            return;
+        }
+
         if (name == "Content filter paused")
         {
             _icon.ShowBalloonTip(4000, "Focus", "Focus could not filter sites, so browsing was left open.", ToolTipIcon.Warning);

@@ -6,6 +6,7 @@ public enum BlockReason
     BuiltInBrowser,
     UserRule,
     Vpn,
+    VideoHours,
 }
 
 public readonly record struct BlockDecision(bool Block, BlockReason Reason, string DisplayName, string NotifyKey)
@@ -16,12 +17,17 @@ public readonly record struct BlockDecision(bool Block, BlockReason Reason, stri
 
 public static class BlockEvaluator
 {
-    public static BlockDecision Evaluate(PolicyDocument policy, AppFingerprint app)
+    public static BlockDecision Evaluate(PolicyDocument policy, AppFingerprint app, bool videosBlocked = false)
     {
         // Windows itself, WebView2, and this app are never closed, even by a bad rule.
         if (BrowserGuard.IsProtectedComponent(app))
         {
             return BlockDecision.Allow(app);
+        }
+
+        if (videosBlocked && VideoPlayerGuard.IsKnownPlayer(app))
+        {
+            return new BlockDecision(true, BlockReason.VideoHours, VideoPlayerGuard.FriendlyName(app), VideoPlayerGuard.NotifyKey(app));
         }
 
         if (BrowserGuard.IsNonChromeBrowser(app))

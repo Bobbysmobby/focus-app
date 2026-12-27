@@ -88,7 +88,7 @@ internal sealed class FilterHost : IDisposable
     public void BlockHost(string host)
     {
         _state.AddRuntime(host);
-        OnBlocked();
+        OnBlocked("user");
     }
 
     public void Dispose()
@@ -102,8 +102,18 @@ internal sealed class FilterHost : IDisposable
         _systemDns?.Restore();
     }
 
-    private void OnBlocked()
+    private void OnBlocked(string reason)
     {
+        if (reason == "video-hours")
+        {
+            if (_notices.ShouldNotify("video-hours", DateTimeOffset.UtcNow))
+            {
+                Notice(VideoSchedule.Notice);
+            }
+
+            return;
+        }
+
         if (_notices.ShouldNotify("site", DateTimeOffset.UtcNow))
         {
             Notice("An inappropriate site");

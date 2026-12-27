@@ -1,4 +1,5 @@
 using FocusApp.Core.Policy;
+using FocusApp.Service.Content;
 using FocusApp.Service.Native;
 
 namespace FocusApp.Service.Blocking;
@@ -40,7 +41,8 @@ internal sealed class BlockEnforcer
             policy = _policy;
         }
 
-        if (!policy.BlockingEnabled)
+        var videosBlocked = YouTubeEnforcement.SharedVideosBlocked;
+        if (!policy.BlockingEnabled && !videosBlocked)
         {
             return;
         }
@@ -57,7 +59,11 @@ internal sealed class BlockEnforcer
             && !BrowserGuard.IsChromeFamily(fingerprint)
             && BrowserGuard.IsKnownBrowserFile(fingerprint))
         {
-            Close(processId, BlockEvaluator.Evaluate(policy, fingerprint));
+            if (policy.BlockingEnabled)
+            {
+                Close(processId, BlockEvaluator.Evaluate(policy, fingerprint, videosBlocked));
+            }
+
             return;
         }
 
@@ -77,7 +83,12 @@ internal sealed class BlockEnforcer
             fingerprint = fingerprint with { PackageFamilyName = ProcessNative.QueryPackageFamily(processId) };
         }
 
-        var decision = BlockEvaluator.Evaluate(policy, fingerprint);
+        var decision = BlockEvaluator.Evaluate(policy, fingerprint, videosBlocked);
+        if (!policy.BlockingEnabled && decision.Reason != BlockReason.VideoHours)
+        {
+            return;
+        }
+
         if (decision.Block)
         {
             Close(processId, decision);

@@ -15,7 +15,7 @@
         <StackPanel Margin="24">
             <TextBlock Text="Focus" FontSize="26" FontWeight="SemiBold" />
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
-                       Text="The screen goes gray for apps and sites that are not on your colour list. Blocked apps are closed. Adult, gambling, dating, and pirate sites are blocked, and search is locked to strict safe mode." />
+                       Text="The screen goes gray for apps and sites that are not on your colour list. Blocked apps are closed. Adult, gambling, dating, and pirate sites are blocked, and search is locked to strict safe mode. Videos stay blocked until 12:00pm Singapore time." />
 
             <TextBlock Margin="0,18,0,4" FontWeight="SemiBold" Text="24-hour changes" />
             <TextBlock x:Name="UnlockEmpty" Foreground="#5E5A53" TextWrapping="Wrap"
@@ -44,7 +44,7 @@
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
                        Text="Closing this window does not turn Focus off. There is no Quit." />
             <TextBlock Margin="0,4,0,0" Foreground="#5E5A53" TextWrapping="Wrap"
-                       Text="Edge, Firefox, Brave, Opera, and other browsers are always closed, even if they were renamed. Chrome stays available. Windows pieces that use a browser engine in the background keep working." />
+                       Text="Edge, Firefox, Brave, Opera, and other browsers are always closed, even if they were renamed. Chrome stays available. Windows pieces that use a browser engine in the background keep working. Before 12:00pm Singapore time, video players such as VLC and Movies &amp; TV are closed." />
             <TextBlock Margin="0,10,0,4" Text="Your blocked apps" />
             <ListBox x:Name="BlockList" MinHeight="36" MaxHeight="120" />
             <WrapPanel Margin="0,6,0,0">

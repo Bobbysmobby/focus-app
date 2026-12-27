@@ -3,7 +3,9 @@ namespace FocusApp.Core.Content;
 /// <summary>
 /// Hosts-file lines that send search to the locked SafeSearch servers.
 /// YouTube is pinned to strict or moderate Restricted Mode for the current Singapore day.
-/// The lines stay in place when the DNS filter steps aside. Video servers and other sites are not listed.
+/// Before noon Singapore time, YouTube pins are omitted and video hosts are sinkholed so the
+/// hosts file cannot override the DNS block. Search stays locked either way.
+/// The lines stay in place when the DNS filter steps aside.
 /// </summary>
 public static class SafeSearchHosts
 {
@@ -87,11 +89,17 @@ public static class SafeSearchHosts
 
     public static string Render(
         IReadOnlyDictionary<string, IReadOnlyList<string>>? resolved,
-        YouTubeRestriction youtube = YouTubeRestriction.Strict)
+        YouTubeRestriction youtube = YouTubeRestriction.Strict,
+        bool videosBlocked = false)
     {
         var lines = new List<string> { Begin };
         foreach (var (name, target) in Mappings)
         {
+            if (videosBlocked && target is YouTubeStrictTarget or YouTubeModerateTarget)
+            {
+                continue;
+            }
+
             var actual = target is YouTubeStrictTarget or YouTubeModerateTarget
                 ? YouTubeSchedule.Host(youtube)
                 : target;
@@ -99,6 +107,15 @@ public static class SafeSearchHosts
             foreach (var address in addresses)
             {
                 lines.Add(address + " " + name + " # Focus SafeSearch");
+            }
+        }
+
+        if (videosBlocked)
+        {
+            foreach (var name in VideoBlocklist.HostNames)
+            {
+                lines.Add("0.0.0.0 " + name + " # Focus SafeSearch");
+                lines.Add("::1 " + name + " # Focus SafeSearch");
             }
         }
 

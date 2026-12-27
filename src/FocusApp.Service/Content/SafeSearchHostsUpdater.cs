@@ -15,14 +15,14 @@ public static class SafeSearchHostsUpdater
     private static Dictionary<string, IReadOnlyList<string>> _addresses = Fallback();
     private static DateTime _refreshAt = DateTime.MinValue;
 
-    public static void Ensure(YouTubeRestriction youtube)
+    public static void Ensure(YouTubeRestriction youtube, bool videosBlocked = false)
     {
         try
         {
             RefreshAddresses();
             var path = HostsPath();
             var current = File.Exists(path) ? File.ReadAllText(path) : "";
-            var block = SafeSearchHosts.Render(_addresses, youtube);
+            var block = SafeSearchHosts.Render(_addresses, youtube, videosBlocked);
             var merged = ToWindows(SafeSearchHosts.Merge(current, block));
             if (!string.Equals(Normalize(current), Normalize(merged), StringComparison.Ordinal))
             {
