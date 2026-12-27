@@ -38,7 +38,7 @@ Closing the window does not turn Focus off. There is no Quit. If Focus is ended,
 - An on-device check looks at the site name and the window title. Nothing from that check is saved or sent. It is cautious: “sex education”, “breast cancer”, “sexual reproduction”, and place names such as Essex stay available. A clear adult brand is blocked on its own.
 - You can add extra sites to block. You are not asked for a YouTube channel list.
 - Each block shows one notification, at most every 30 seconds. The text does not include the site, so the notification history is not a browsing log. The site simply does not load.
-- Chrome and Edge are told, by a Windows policy, to turn off DNS-over-HTTPS, turn off Incognito and Guest, force Google SafeSearch, and force YouTube Restricted Mode (strict on weekdays, moderate on a Singapore weekend). Focus writes that policy again about every 30 seconds, and when the mode changes it also rewrites the hosts file and clears the DNS cache. These policies work on a normal Windows 11 Pro PC with no work or school account. Firefox is best-effort.
+- Chrome and Edge are told, by a Windows policy, to turn off DNS-over-HTTPS, turn off Incognito and Guest, force Google SafeSearch, and force YouTube Restricted Mode (strict on weekdays, moderate on a Singapore weekend). The policy is stored in the 64-bit key `HKLM\SOFTWARE\Policies\Google\Chrome`. Incognito stays off in the menu, with Ctrl+Shift+N, with `--incognito`, and on the taskbar right-click menu. Close Chrome and open it once after this update so it loads the policy. Focus writes that policy again about every 30 seconds, and when the mode changes it also rewrites the hosts file and clears the DNS cache. These policies work on a normal Windows 11 Pro PC with no work or school account. Firefox is best-effort.
 - **Right Ctrl + Right Shift** shows colour for 15 seconds. You can use it as often as you like. Pressing the keys again during those 15 seconds does not add time.
 - If the colour filter is switched off in Settings, or with Windows+Ctrl+C, Focus turns it back on and turns that hotkey off.
 - The background service restarts if it fails. A standard user account cannot stop it. An administrator still can.
@@ -66,7 +66,7 @@ This project is built and unit-tested without a Windows desktop, so the screen, 
 - [ ] Open a known adult site. It should not load. One notification may appear, without the site name.
 - [ ] On a Monday–Friday in Singapore, YouTube is in strict Restricted Mode. On Saturday or Sunday, play a history or documentary video. It should play. This is not a channel allow-list. Moving the Windows clock by more than five minutes does not by itself change the mode while the internet time check works.
 - [ ] Open Edge. It should close. Open Chrome. It should stay. Open Settings or the widgets board. Windows should keep working.
-- [ ] In Chrome settings, DNS-over-HTTPS should stay off. Incognito should be unavailable.
+- [ ] In Chrome settings, DNS-over-HTTPS should stay off. Incognito should be unavailable. Right-click Chrome on the taskbar: there should be no New Incognito window. Ctrl+Shift+N should not open Incognito.
 - [ ] Copy a blocked program, rename the copy, and start it. It should still close.
 - [ ] There is no Quit on the tray icon. End Focus.exe in Task Manager. It should come back within a couple of seconds, and the screen should go gray again.
 - [ ] Press Right Ctrl and Right Shift. Colour for about 15 seconds. Press them again during the 15 seconds: the countdown should not jump back up.
