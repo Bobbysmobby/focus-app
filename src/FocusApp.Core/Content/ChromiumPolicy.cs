@@ -8,6 +8,7 @@ public static class ChromiumPolicy
 {
     public const string ChromeKey = @"SOFTWARE\Policies\Google\Chrome";
     public const string EdgeKey = @"SOFTWARE\Policies\Microsoft\Edge";
+    public const string FirefoxKey = @"SOFTWARE\Policies\Mozilla\Firefox";
 
     public const string DnsOverHttpsMode = "DnsOverHttpsMode";
     public const string DnsOverHttpsOff = "off";
