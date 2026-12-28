@@ -92,6 +92,7 @@ internal sealed class DnsListener : IDisposable
             }
 
             client.Client.ExclusiveAddressUse = true;
+            DnsLoopGuard.DisableUdpConnReset(client.Client);
             client.Client.Bind(new IPEndPoint(address, 53));
             _udp.Add(client);
             _ = Task.Run(() => UdpLoop(client));
@@ -121,66 +122,78 @@ internal sealed class DnsListener : IDisposable
         }
     }
 
-    private async Task UdpLoop(UdpClient client)
+    private Task UdpLoop(UdpClient client) =>
+        DnsUdpLoop.RunAsync(client, received => HandleUdp(client, received), _cancel.Token, ServiceLog.Write);
+
+    private void HandleUdp(UdpClient client, UdpReceiveResult received)
     {
-        while (!_cancel.IsCancellationRequested)
+        if (!_slots.Wait(0))
         {
-            UdpReceiveResult received;
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
             try
             {
-                received = await client.ReceiveAsync(_cancel.Token);
+                var reply = Answer(received.Buffer);
+                if (reply.Length > 0 && !_cancel.IsCancellationRequested)
+                {
+                    client.Send(reply, reply.Length, received.RemoteEndPoint);
+                }
             }
             catch
             {
-                break;
+                // A closed client port or a disposed socket must not stop the filter.
             }
-
-            if (!await _slots.WaitAsync(0))
-            {
-                continue;
-            }
-
-            _ = Task.Run(() =>
+            finally
             {
                 try
                 {
-                    var reply = Answer(received.Buffer);
-                    if (reply.Length > 0)
-                    {
-                        client.Send(reply, reply.Length, received.RemoteEndPoint);
-                    }
+                    _slots.Release();
                 }
-                catch
+                catch (ObjectDisposedException)
                 {
-                    // One bad packet must not stop the filter.
+                    // The listener is shutting down.
                 }
-                finally
-                {
-                    try
-                    {
-                        _slots.Release();
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        // The listener is shutting down.
-                    }
-                }
-            });
-        }
+            }
+        });
     }
 
     private async Task TcpLoop(TcpListener listener)
     {
+        var logger = new DnsLoopLog(ServiceLog.Write);
+        var consecutiveFailures = 0;
         while (!_cancel.IsCancellationRequested)
         {
             TcpClient client;
             try
             {
                 client = await listener.AcceptTcpClientAsync(_cancel.Token);
+                consecutiveFailures = 0;
             }
-            catch
+            catch (Exception ex)
             {
-                break;
+                if (DnsLoopGuard.ShouldStop(ex, _cancel.IsCancellationRequested))
+                {
+                    break;
+                }
+
+                logger.Write("DNS TCP accept recovered: " + ex.GetType().Name + ".");
+                consecutiveFailures++;
+                if (consecutiveFailures >= 2)
+                {
+                    try
+                    {
+                        await Task.Delay(50, _cancel.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+
+                continue;
             }
 
             _ = Task.Run(() => ServeTcp(client));

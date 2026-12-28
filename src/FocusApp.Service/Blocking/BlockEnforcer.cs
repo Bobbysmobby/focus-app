@@ -42,11 +42,6 @@ internal sealed class BlockEnforcer
         }
 
         var videosBlocked = YouTubeEnforcement.SharedVideosBlocked;
-        if (!policy.BlockingEnabled && !videosBlocked)
-        {
-            return;
-        }
-
         var dos = ProcessNative.ToDosPath(path);
         var fingerprint = new AppFingerprint
         {
@@ -84,7 +79,9 @@ internal sealed class BlockEnforcer
         }
 
         var decision = BlockEvaluator.Evaluate(policy, fingerprint, videosBlocked);
-        if (!policy.BlockingEnabled && decision.Reason != BlockReason.VideoHours)
+        if (!policy.BlockingEnabled
+            && decision.Reason != BlockReason.VideoHours
+            && decision.Reason != BlockReason.GameLauncher)
         {
             return;
         }

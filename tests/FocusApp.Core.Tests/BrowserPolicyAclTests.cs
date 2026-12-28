@@ -126,7 +126,9 @@ public class BrowserPolicyAclTests
     {
         Assert.Equal(@"SOFTWARE\Policies\Google\Chrome", ChromiumPolicy.ChromeKey);
         Assert.Contains(ChromiumPolicy.ChromeKey, BrowserPolicyAcl.PolicyKeys);
+        Assert.Contains(ChromiumPolicy.ChromeUrlBlocklistKey, BrowserPolicyAcl.PolicyKeys);
         Assert.Contains(ChromiumPolicy.EdgeKey, BrowserPolicyAcl.PolicyKeys);
+        Assert.Contains(ChromiumPolicy.EdgeUrlBlocklistKey, BrowserPolicyAcl.PolicyKeys);
         Assert.Contains(ChromiumPolicy.FirefoxKey, BrowserPolicyAcl.PolicyKeys);
         Assert.Equal(1, ChromiumPolicy.IncognitoDisabled);
     }

@@ -54,13 +54,7 @@ public sealed class FocusServiceWorker : BackgroundService
         _filter.Start(policy);
         YouTubeEnforcement.VideosBecameBlocked += ScanRunning;
         ScanRunning();
-        _videoScan = new Timer(_ =>
-        {
-            if (YouTubeEnforcement.SharedVideosBlocked)
-            {
-                ScanRunning();
-            }
-        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+        _videoScan = new Timer(_ => ScanRunning(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         _agents = new AgentSupervisor();
         _agents.Start();
         _updates = new SelfUpdate(_pipe, _agents);

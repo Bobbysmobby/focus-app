@@ -41,7 +41,9 @@ public static class BrowserPolicyAcl
     public static readonly string[] PolicyKeys =
     [
         ChromiumPolicy.ChromeKey,
+        ChromiumPolicy.ChromeUrlBlocklistKey,
         ChromiumPolicy.EdgeKey,
+        ChromiumPolicy.EdgeUrlBlocklistKey,
         ChromiumPolicy.FirefoxKey,
     ];
 

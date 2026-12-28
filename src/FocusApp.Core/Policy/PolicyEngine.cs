@@ -33,7 +33,14 @@ public sealed class PolicyEngine
     public PolicyDecision Evaluate(PolicyDocument policy, EvaluationInput input)
     {
         var appRule = AppMatcher.Match(policy.Apps, input.ProcessName, input.ProcessPath, input.Aumid);
-        var blockRequested = appRule?.Category == AppCategory.Blocked;
+        var fingerprint = new AppFingerprint
+        {
+            FileName = input.ProcessName,
+            ImagePath = input.ProcessPath,
+            Aumid = input.Aumid,
+        };
+        var blockRequested = appRule?.Category == AppCategory.Blocked
+            || GameLauncherGuard.IsKnownLauncher(fingerprint);
 
         // Temporary colour is a property of the screen, not of the app.
         // Blocking still reports that the app should be closed; stage 1 does not close it.
@@ -78,7 +85,7 @@ public sealed class PolicyEngine
             return new PolicyDecision(
                 DesiredColor.Grayscale,
                 known ? DecisionReason.DefaultGrayscale : DecisionReason.FailSafeInitial,
-                false,
+                blockRequested,
                 false,
                 null);
         }
@@ -88,7 +95,7 @@ public sealed class PolicyEngine
             AppCategory.FullColor => new PolicyDecision(
                 DesiredColor.FullColor,
                 DecisionReason.AppFullColor,
-                false,
+                blockRequested,
                 false,
                 AppCategory.FullColor),
             AppCategory.Blocked => new PolicyDecision(
@@ -100,7 +107,7 @@ public sealed class PolicyEngine
             _ => new PolicyDecision(
                 DesiredColor.Grayscale,
                 DecisionReason.AppExplicitGrayscale,
-                false,
+                blockRequested,
                 false,
                 AppCategory.Grayscale),
         };
