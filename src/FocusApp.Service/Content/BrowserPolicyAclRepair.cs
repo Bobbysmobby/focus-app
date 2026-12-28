@@ -23,6 +23,7 @@ internal static class BrowserPolicyAclRepair
         RepairView(RegistryView.Registry64, createMissing: true);
         RepairExistingChrome32();
         RepairExistingIfPresent(RegistryView.Registry32, ChromiumPolicy.EdgeKey);
+        RepairExistingIfPresent(RegistryView.Registry32, ChromiumPolicy.EdgeUrlBlocklistKey);
         RepairExistingIfPresent(RegistryView.Registry32, ChromiumPolicy.FirefoxKey);
     }
 
@@ -80,8 +81,11 @@ internal static class BrowserPolicyAclRepair
         }
     }
 
-    private static void RepairExistingChrome32() =>
+    private static void RepairExistingChrome32()
+    {
         RepairExistingIfPresent(RegistryView.Registry32, ChromiumPolicy.ChromeKey);
+        RepairExistingIfPresent(RegistryView.Registry32, ChromiumPolicy.ChromeUrlBlocklistKey);
+    }
 
     private static void RepairExistingIfPresent(RegistryView view, string path)
     {

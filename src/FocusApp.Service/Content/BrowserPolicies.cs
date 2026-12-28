@@ -46,7 +46,27 @@ internal static class BrowserPolicies
         key.SetValue(ChromiumPolicy.BrowserGuestModeEnabled, ChromiumPolicy.GuestDisabled, RegistryValueKind.DWord);
         key.SetValue(ChromiumPolicy.ForceGoogleSafeSearch, ChromiumPolicy.SafeSearchOn, RegistryValueKind.DWord);
         key.SetValue(ChromiumPolicy.ForceYouTubeRestrict, YouTubeSchedule.PolicyValue(youtube), RegistryValueKind.DWord);
+        WriteUrlBlocklist(root, path);
         BrowserPolicyAclRepair.RepairKey(root, path);
+        BrowserPolicyAclRepair.RepairKey(root, path + @"\" + ChromiumPolicy.UrlBlocklist);
+    }
+
+    private static void WriteUrlBlocklist(RegistryKey root, string browserPath)
+    {
+        using var list = OpenWritable(root, browserPath + @"\" + ChromiumPolicy.UrlBlocklist);
+        foreach (var (name, value) in ChromiumPolicy.UrlBlocklistValues)
+        {
+            list.SetValue(name, value, RegistryValueKind.String);
+        }
+
+        var keep = ChromiumPolicy.UrlBlocklistValues.Count;
+        foreach (var name in list.GetValueNames())
+        {
+            if (int.TryParse(name, out var index) && (index < 1 || index > keep))
+            {
+                list.DeleteValue(name, throwOnMissingValue: false);
+            }
+        }
     }
 
     private static void WriteFirefox()
