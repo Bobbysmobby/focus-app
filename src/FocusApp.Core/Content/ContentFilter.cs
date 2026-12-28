@@ -81,6 +81,12 @@ public static class ContentFilter
             return new ContentResult(ContentAction.Allow, null, "infrastructure");
         }
 
+        // Chess, browser games, pirate streaming, and PC game downloads stay blocked all day.
+        if (LeisureBlocklist.ContainsHost(name))
+        {
+            return new ContentResult(ContentAction.Block, null, "always-on");
+        }
+
         if (DohEndpoints.ContainsHost(name))
         {
             return new ContentResult(ContentAction.Block, null, "doh");

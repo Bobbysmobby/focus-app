@@ -7,6 +7,7 @@ public enum BlockReason
     UserRule,
     Vpn,
     VideoHours,
+    GameLauncher,
 }
 
 public readonly record struct BlockDecision(bool Block, BlockReason Reason, string DisplayName, string NotifyKey)
@@ -28,6 +29,11 @@ public static class BlockEvaluator
         if (videosBlocked && VideoPlayerGuard.IsKnownPlayer(app))
         {
             return new BlockDecision(true, BlockReason.VideoHours, VideoPlayerGuard.FriendlyName(app), VideoPlayerGuard.NotifyKey(app));
+        }
+
+        if (GameLauncherGuard.IsKnownLauncher(app))
+        {
+            return new BlockDecision(true, BlockReason.GameLauncher, GameLauncherGuard.FriendlyName(app), GameLauncherGuard.NotifyKey(app));
         }
 
         if (BrowserGuard.IsNonChromeBrowser(app))

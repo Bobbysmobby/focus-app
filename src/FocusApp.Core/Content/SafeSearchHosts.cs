@@ -5,6 +5,8 @@ namespace FocusApp.Core.Content;
 /// YouTube is pinned to strict or moderate Restricted Mode for the current Singapore day.
 /// Before noon Singapore time, YouTube pins are omitted and video hosts are sinkholed so the
 /// hosts file cannot override the DNS block. Search stays locked either way.
+/// Chess, browser games, pirate streaming, and PC game store hosts stay sinkholed all day
+/// so a cached DNS answer cannot skip the always-on block.
 /// The lines stay in place when the DNS filter steps aside.
 /// </summary>
 public static class SafeSearchHosts
@@ -117,6 +119,12 @@ public static class SafeSearchHosts
                 lines.Add("0.0.0.0 " + name + " # Focus SafeSearch");
                 lines.Add("::1 " + name + " # Focus SafeSearch");
             }
+        }
+
+        foreach (var name in LeisureBlocklist.HostNames)
+        {
+            lines.Add("0.0.0.0 " + name + " # Focus SafeSearch");
+            lines.Add("::1 " + name + " # Focus SafeSearch");
         }
 
         lines.Add(End);
